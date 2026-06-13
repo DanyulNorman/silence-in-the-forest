@@ -1,31 +1,30 @@
 {
 	"schemaVersion": 1,
-	"id": "modid",
-	"version": "${version}",
-	"name": "Example Mod",
-	"description": "This is an example description! Tell everyone what your mod is about!",
+	"id": "silence_in_the_forest",
+	"version": "${version}",	
+	"name": "Silence in the Forest",
+	"description": "They are everywhere. If you see two shadows. Run.",
 	"authors": [
-		"Me!"
+		"Danyul Norman"
 	],
 	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
+		"sources": "https://github.com/DanyulNorman/silence-in-the-forest"
 	},
-	"license": "CC0-1.0",
-	"icon": "assets/modid/icon.png",
+	"license": "GPL-3.0-or-later",
+	"icon": "assets/silence_in_the_forest/icon.png",
 	"environment": "*",
 	"entrypoints": {
 		"main": [
-			"com.example.ExampleMod"
+			"com.danyulnorman.silenceintheforest.SilenceInTheForest"
 		],
 		"client": [
-			"com.example.client.ExampleModClient"
+			"com.danyulnorman.silenceintheforest.client.SilenceInTheForestClient"
 		]
 	},
 	"mixins": [
-		"modid.mixins.json",
+		"silence_in_the_forest.mixins.json",
 		{
-			"config": "modid.client.mixins.json",
+			"config": "silence_in_the_forest.client.mixins.json",
 			"environment": "client"
 		}
 	],

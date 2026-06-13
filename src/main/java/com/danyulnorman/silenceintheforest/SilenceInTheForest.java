@@ -1,11 +1,11 @@
-package com.example;
-
-import net.fabricmc.api.ModInitializer;
+package com.danyulnorman.silenceintheforest;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class ExampleMod implements ModInitializer {
+import net.fabricmc.api.ModInitializer;
+
+public class SilenceInTheForest implements ModInitializer {
 	public static final String MOD_ID = "modid";
 
 	// This logger is used to write text to the console and the log file.

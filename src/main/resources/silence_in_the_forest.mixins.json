@@ -1,9 +1,9 @@
 {
 	"required": true,
-	"package": "com.example.mixin",
+	"package": "com.danyulnorman.silenceintheforest.mixin",
 	"compatibilityLevel": "JAVA_17",
 	"mixins": [
-		"ExampleMixin"
+		"SilenceInTheForestMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
