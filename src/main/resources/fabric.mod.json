@@ -22,11 +22,7 @@
 		]
 	},
 	"mixins": [
-		"silence_in_the_forest.mixins.json",
-		{
-			"config": "silence_in_the_forest.client.mixins.json",
-			"environment": "client"
-		}
+		"silence_in_the_forest.mixins.json"
 	],
 	"depends": {
 		"fabricloader": ">=0.19.3",

@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "silence_in_the_forest:infected_oak_log"
+        }
+      ]
+    }
+  ]
+}

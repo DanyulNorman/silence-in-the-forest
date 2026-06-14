@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "axis=x": { "model": "silence_in_the_forest:block/infected_oak_log_hatched", "x": 90, "y": 90 },
+    "axis=y": { "model": "silence_in_the_forest:block/infected_oak_log_hatched" },
+    "axis=z": { "model": "silence_in_the_forest:block/infected_oak_log_hatched", "x": 90 }
+  }
+}
