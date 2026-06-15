@@ -8,11 +8,18 @@ import java.util.Set;
 import java.util.UUID;
 
 public class PresenceTracker {
-    public static final float COUNTDOWN_SECONDS    = 300f;
+    public static float COUNTDOWN_SECONDS    = 300f;
     // How long to sprint continuously to escape the mark
     public static final float SPRINT_ESCAPE_SECONDS = 10f;
 
-    private static final Set<UUID> marked = new HashSet<>();
+    /** Debug override — also clamps any active countdowns to the new ceiling. */
+    public static void setCountdownSeconds(float seconds) {
+        COUNTDOWN_SECONDS = seconds;
+        countdowns.replaceAll((uuid, remaining) -> Math.min(remaining, seconds));
+    }
+
+    private static final Set<UUID> marked  = new HashSet<>();
+    private static final Set<UUID> immune  = new HashSet<>();
     // Remaining death countdown seconds per player
     private static final Map<UUID, Float> countdowns   = new HashMap<>();
     // Accumulated continuous sprint seconds per player — resets on any non-sprint tick
@@ -33,6 +40,15 @@ public class PresenceTracker {
 
     public static boolean isMarked(UUID uuid) { return marked.contains(uuid); }
     public static Set<UUID> getAll() { return Collections.unmodifiableSet(marked); }
+
+    public static boolean isImmune(UUID uuid) { return immune.contains(uuid); }
+
+    /** Toggles immunity. Returns true if immunity was just enabled, false if disabled. */
+    public static boolean toggleImmune(UUID uuid) {
+        if (immune.remove(uuid)) return false;
+        immune.add(uuid);
+        return true;
+    }
 
     public static float getRemaining(UUID uuid) {
         return countdowns.getOrDefault(uuid, 0f);

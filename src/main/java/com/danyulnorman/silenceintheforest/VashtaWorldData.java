@@ -25,6 +25,8 @@ public class VashtaWorldData extends SavedData {
     private final Set<BlockPos> activeTrees = new HashSet<>();
     // Infected placed blocks: position → game tick at which block hatches
     private final Map<BlockPos, Long> infectedBlocks = new HashMap<>();
+    // Hatched block positions — visually consumed, now exert proximity pressure
+    private final Set<BlockPos> hatchedBlocks = new HashSet<>();
 
     public VashtaWorldData() {}
 
@@ -54,6 +56,11 @@ public class VashtaWorldData extends SavedData {
             data.infectedBlocks.put(pos, hatchAt);
         }
 
+        ListTag hatched = tag.getList("HatchedBlocks", Tag.TAG_COMPOUND);
+        for (Tag t : hatched) {
+            data.hatchedBlocks.add(NbtUtils.readBlockPos((CompoundTag) t));
+        }
+
         return data;
     }
 
@@ -80,6 +87,12 @@ public class VashtaWorldData extends SavedData {
         }
         tag.put("InfectedBlocks", infected);
 
+        ListTag hatched = new ListTag();
+        for (BlockPos pos : hatchedBlocks) {
+            hatched.add(NbtUtils.writeBlockPos(pos));
+        }
+        tag.put("HatchedBlocks", hatched);
+
         return tag;
     }
 
@@ -94,4 +107,8 @@ public class VashtaWorldData extends SavedData {
     public Map<BlockPos, Long> getInfectedBlocks() { return Collections.unmodifiableMap(infectedBlocks); }
     public void addInfectedBlock(BlockPos pos, long hatchAt) { infectedBlocks.put(pos, hatchAt); setDirty(); }
     public void removeInfectedBlock(BlockPos pos) { infectedBlocks.remove(pos); setDirty(); }
+
+    public Set<BlockPos> getHatchedBlocks() { return Collections.unmodifiableSet(hatchedBlocks); }
+    public void addHatchedBlock(BlockPos pos) { hatchedBlocks.add(pos); setDirty(); }
+    public void removeHatchedBlock(BlockPos pos) { hatchedBlocks.remove(pos); setDirty(); }
 }

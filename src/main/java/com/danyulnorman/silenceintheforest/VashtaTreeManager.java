@@ -10,7 +10,6 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -107,13 +106,24 @@ public class VashtaTreeManager {
                 continue;
             }
 
+            // Immune players are ignored entirely
+            if (PresenceTracker.isImmune(uuid)) {
+                proximitySeconds.remove(uuid);
+                proximityThresholds.remove(uuid);
+                continue;
+            }
+
             boolean near = false;
             BlockPos playerPos = player.blockPosition();
             double radiusSq = SifConfig.PROXIMITY_RADIUS * SifConfig.PROXIMITY_RADIUS;
             for (BlockPos tree : data.getActiveTrees()) {
-                if (playerPos.distSqr(tree) < radiusSq) {
-                    near = true;
-                    break;
+                if (playerPos.distSqr(tree) < radiusSq) { near = true; break; }
+            }
+            // Hatched blocks (post-hatch, visually consumed) exert the same proximity
+            // pressure as active trees — players must dismantle them to stay safe.
+            if (!near) {
+                for (BlockPos hatchedPos : data.getHatchedBlocks()) {
+                    if (playerPos.distSqr(hatchedPos) < radiusSq) { near = true; break; }
                 }
             }
 
@@ -185,19 +195,14 @@ public class VashtaTreeManager {
 
         boolean markedAnyone = false;
         for (BlockPos pos : toHatch) {
-            // Replace block with its hatched (consumed) variant before removing from data
-            BlockState current = overworld.getBlockState(pos);
-            if (current.is(SifBlocks.INFECTED_OAK_LOG)) {
-                BlockState hatched = SifBlocks.INFECTED_OAK_LOG_HATCHED.defaultBlockState()
-                        .setValue(RotatedPillarBlock.AXIS, current.getValue(RotatedPillarBlock.AXIS));
-                overworld.setBlock(pos, hatched, 3);
-            } else if (current.is(SifBlocks.INFECTED_OAK_PLANKS)) {
-                overworld.setBlock(pos, SifBlocks.INFECTED_OAK_PLANKS_HATCHED.defaultBlockState(), 3);
-            }
+            BlockState hatchedState = SifBlocks.getHatchedState(overworld.getBlockState(pos));
+            if (hatchedState != null) overworld.setBlock(pos, hatchedState, 3);
             data.removeInfectedBlock(pos);
+            data.addHatchedBlock(pos);
 
             ServerPlayer nearest = findNearestPlayer(server, overworld, pos, 16.0);
-            if (nearest != null && !PresenceTracker.isMarked(nearest.getUUID())) {
+            if (nearest != null && !PresenceTracker.isMarked(nearest.getUUID())
+                    && !PresenceTracker.isImmune(nearest.getUUID())) {
                 PresenceTracker.mark(nearest.getUUID());
                 markedAnyone = true;
                 SilenceInTheForest.LOGGER.info("[SiF] Infected block hatched at {} — marked {}",

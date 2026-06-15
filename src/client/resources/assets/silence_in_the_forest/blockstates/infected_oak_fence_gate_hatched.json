@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=east,in_wall=false,open=false":  { "model": "silence_in_the_forest:block/infected_oak_fence_gate_hatched",           "uvlock": true, "y":  90 },
+    "facing=east,in_wall=false,open=true":   { "model": "silence_in_the_forest:block/infected_oak_fence_gate_open_hatched",      "uvlock": true, "y":  90 },
+    "facing=east,in_wall=true,open=false":   { "model": "silence_in_the_forest:block/infected_oak_fence_gate_wall_hatched",      "uvlock": true, "y":  90 },
+    "facing=east,in_wall=true,open=true":    { "model": "silence_in_the_forest:block/infected_oak_fence_gate_wall_open_hatched", "uvlock": true, "y":  90 },
+    "facing=north,in_wall=false,open=false": { "model": "silence_in_the_forest:block/infected_oak_fence_gate_hatched",           "uvlock": true },
+    "facing=north,in_wall=false,open=true":  { "model": "silence_in_the_forest:block/infected_oak_fence_gate_open_hatched",      "uvlock": true },
+    "facing=north,in_wall=true,open=false":  { "model": "silence_in_the_forest:block/infected_oak_fence_gate_wall_hatched",      "uvlock": true },
+    "facing=north,in_wall=true,open=true":   { "model": "silence_in_the_forest:block/infected_oak_fence_gate_wall_open_hatched", "uvlock": true },
+    "facing=south,in_wall=false,open=false": { "model": "silence_in_the_forest:block/infected_oak_fence_gate_hatched",           "uvlock": true, "y": 180 },
+    "facing=south,in_wall=false,open=true":  { "model": "silence_in_the_forest:block/infected_oak_fence_gate_open_hatched",      "uvlock": true, "y": 180 },
+    "facing=south,in_wall=true,open=false":  { "model": "silence_in_the_forest:block/infected_oak_fence_gate_wall_hatched",      "uvlock": true, "y": 180 },
+    "facing=south,in_wall=true,open=true":   { "model": "silence_in_the_forest:block/infected_oak_fence_gate_wall_open_hatched", "uvlock": true, "y": 180 },
+    "facing=west,in_wall=false,open=false":  { "model": "silence_in_the_forest:block/infected_oak_fence_gate_hatched",           "uvlock": true, "y": 270 },
+    "facing=west,in_wall=false,open=true":   { "model": "silence_in_the_forest:block/infected_oak_fence_gate_open_hatched",      "uvlock": true, "y": 270 },
+    "facing=west,in_wall=true,open=false":   { "model": "silence_in_the_forest:block/infected_oak_fence_gate_wall_hatched",      "uvlock": true, "y": 270 },
+    "facing=west,in_wall=true,open=true":    { "model": "silence_in_the_forest:block/infected_oak_fence_gate_wall_open_hatched", "uvlock": true, "y": 270 }
+  }
+}

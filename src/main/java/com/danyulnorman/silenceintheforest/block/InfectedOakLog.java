@@ -18,7 +18,8 @@ public class InfectedOakLog extends RotatedPillarBlock {
     @SuppressWarnings("deprecation")
     public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean isMoving) {
         super.onPlace(state, level, pos, oldState, isMoving);
-        if (!level.isClientSide && level instanceof ServerLevel serverLevel) {
+        if (!level.isClientSide && level instanceof ServerLevel serverLevel
+                && serverLevel.random.nextFloat() < SifConfig.HATCH_CHANCE) {
             VashtaWorldData data = VashtaWorldData.get(serverLevel.getServer());
             long range = SifConfig.HATCH_MAX_TICKS - SifConfig.HATCH_MIN_TICKS;
             long hatchAt = serverLevel.getGameTime()

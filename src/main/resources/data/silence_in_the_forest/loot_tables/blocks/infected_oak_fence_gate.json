@@ -1,0 +1,4 @@
+{
+  "type": "minecraft:block",
+  "pools": [{ "rolls": 1, "entries": [{ "type": "minecraft:item", "name": "silence_in_the_forest:infected_oak_fence_gate" }], "functions": [{ "function": "minecraft:explosion_decay" }] }]
+}

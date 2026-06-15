@@ -2,7 +2,10 @@ package com.danyulnorman.silenceintheforest.client;
 
 import com.danyulnorman.silenceintheforest.PresenceTracker;
 import com.danyulnorman.silenceintheforest.SifConfig;
+import com.danyulnorman.silenceintheforest.SifEntities;
 import com.danyulnorman.silenceintheforest.SifPackets;
+import com.danyulnorman.silenceintheforest.client.render.VashtaShadowRenderer;
+import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -52,8 +55,6 @@ public class SilenceInTheForestClient implements ClientModInitializer {
             new ResourceLocation("minecraft", "textures/misc/vignette.png");
 
     // Countdown duration — authoritative value lives in PresenceTracker.COUNTDOWN_SECONDS
-    // Vignette intensity at mark time → just before death
-    private static final float VIGNETTE_INTENSITY_START = 0.0f;
     private static final float VIGNETTE_INTENSITY_END   = 0.97f;
     // Second-pass intensity added in the second half of the countdown for tunneling effect
     private static final float VIGNETTE_TUNNEL_MAX = 0.7f;
@@ -62,8 +63,10 @@ public class SilenceInTheForestClient implements ClientModInitializer {
     private final Set<UUID> markedPlayers = new HashSet<>();
     // Per-player lagged world position for the second shadow
     private final Map<UUID, Vec3> laggedPositions = new HashMap<>();
-    // Client-side mark timestamps — drives the countdown vignette
-    private final Map<UUID, Long> markTimes = new HashMap<>();
+    // Server-authoritative remaining countdown seconds per player (updated every MARK_SYNC)
+    private final Map<UUID, Float> remainingSeconds = new HashMap<>();
+    // Wall-clock ms when each remainingSeconds entry was last received
+    private final Map<UUID, Long> lastSyncMs = new HashMap<>();
 
     // Synced from server via TREE_DEBUG_SYNC packet (only populated when SifConfig.DEBUG_TREES is on)
     private final List<BlockPos> debugActiveTrees = new ArrayList<>();
@@ -71,6 +74,7 @@ public class SilenceInTheForestClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        EntityRendererRegistry.register(SifEntities.VASHTA_SHADOW, VashtaShadowRenderer::new);
         registerPacketReceiver();
         registerTreeDebugReceiver();
         registerWorldRenderer();
@@ -80,22 +84,26 @@ public class SilenceInTheForestClient implements ClientModInitializer {
     private void registerPacketReceiver() {
         ClientPlayNetworking.registerGlobalReceiver(SifPackets.MARK_SYNC, (client, handler, buf, responseSender) -> {
             int count = buf.readInt();
-            Set<UUID> received = new HashSet<>();
+            Map<UUID, Float> receivedRemaining = new HashMap<>();
             for (int i = 0; i < count; i++) {
-                received.add(buf.readUUID());
+                UUID uuid = buf.readUUID();
+                float remaining = buf.readFloat();
+                receivedRemaining.put(uuid, remaining);
             }
             client.execute(() -> {
                 long now = System.currentTimeMillis();
-                // Record mark time for players newly entering the marked set
-                received.stream()
-                        .filter(uuid -> !markedPlayers.contains(uuid))
-                        .forEach(uuid -> markTimes.put(uuid, now));
+                Set<UUID> received = receivedRemaining.keySet();
                 // Clean up state for players no longer marked
                 markedPlayers.stream()
                         .filter(uuid -> !received.contains(uuid))
-                        .forEach(uuid -> { laggedPositions.remove(uuid); markTimes.remove(uuid); });
+                        .forEach(uuid -> { laggedPositions.remove(uuid); remainingSeconds.remove(uuid); lastSyncMs.remove(uuid); });
                 markedPlayers.clear();
                 markedPlayers.addAll(received);
+                // Store server-authoritative remaining time with the timestamp of this sync
+                receivedRemaining.forEach((uuid, rem) -> {
+                    remainingSeconds.put(uuid, rem);
+                    lastSyncMs.put(uuid, now);
+                });
             });
         });
     }
@@ -176,12 +184,25 @@ public class SilenceInTheForestClient implements ClientModInitializer {
             int w = client.getWindow().getGuiScaledWidth();
             int h = client.getWindow().getGuiScaledHeight();
 
-            // Compute countdown progress: 0.0 = just marked, 1.0 = death
+            // Compute countdown progress from server-authoritative remaining time.
+            // Interpolate between 1-second syncs using elapsed wall-clock time.
+            // This stays accurate even when the server countdown runs at a variable rate
+            // (idle = 2x faster, sprint = 0.25x slower than real time).
             UUID localUUID = client.player.getUUID();
-            long markTime = markTimes.getOrDefault(localUUID, System.currentTimeMillis());
-            float progress = Math.min((System.currentTimeMillis() - markTime) / 1000f / PresenceTracker.COUNTDOWN_SECONDS, 1.0f);
+            Float lastRemaining = remainingSeconds.get(localUUID);
+            Long lastSync = lastSyncMs.get(localUUID);
+            float progress;
+            if (lastRemaining != null && lastSync != null) {
+                float elapsedSinceSync = (System.currentTimeMillis() - lastSync) / 1000f;
+                float currentRemaining = Math.max(0f, lastRemaining - elapsedSinceSync);
+                progress = Math.min(1f - currentRemaining / PresenceTracker.COUNTDOWN_SECONDS, 1f);
+            } else {
+                progress = 0f;
+            }
 
-            float intensity = Mth.lerp(progress, VIGNETTE_INTENSITY_START, VIGNETTE_INTENSITY_END);
+            // sqrt curve: darkens noticeably within the first 30 seconds even at night,
+            // rather than the imperceptible linear ramp-up that could expire before being seen.
+            float intensity = (float) Math.sqrt(progress) * VIGNETTE_INTENSITY_END;
             // Second pass intensity: ramps in during the second half of the countdown.
             // Two passes compound as dst*(1-I)^2, steepening the gradient and narrowing the clear center.
             float tunnelIntensity = progress > 0.5f

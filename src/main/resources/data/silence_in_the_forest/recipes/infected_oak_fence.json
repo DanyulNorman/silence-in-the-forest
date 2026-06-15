@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "group": "oak_fence",
+  "pattern": ["PSP", "PSP"],
+  "key": {
+    "P": {"item": "silence_in_the_forest:infected_oak_planks"},
+    "S": {"item": "minecraft:stick"}
+  },
+  "result": {"item": "silence_in_the_forest:infected_oak_fence", "count": 3}
+}

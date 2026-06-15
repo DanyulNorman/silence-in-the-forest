@@ -10,6 +10,7 @@ public class SifConfig {
     public static int    PROXIMITY_SECONDS_MAX   = 60;     // max seconds near tree before marked (2× at night)
     public static long   HATCH_MIN_TICKS         = 48000L; // 2 in-game days
     public static long   HATCH_MAX_TICKS         = 120000L; // 5 in-game days
+    public static float  HATCH_CHANCE            = 0.35f;  // probability an infected block placed will hatch
     public static double SPREAD_RADIUS           = 20.0;   // blocks for cluster spreading
     public static float  SPREAD_CHANCE           = 0.05f;  // probability per marking event
 }

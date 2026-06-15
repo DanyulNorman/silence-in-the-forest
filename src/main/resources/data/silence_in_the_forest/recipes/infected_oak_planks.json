@@ -1,10 +1,7 @@
 {
   "type": "minecraft:crafting_shapeless",
-  "ingredients": [
-    { "item": "silence_in_the_forest:infected_oak_log" }
-  ],
-  "result": {
-    "item": "silence_in_the_forest:infected_oak_planks",
-    "count": 4
-  }
+  "category": "building",
+  "group": "planks",
+  "ingredients": [{"item": "silence_in_the_forest:infected_oak_log"}],
+  "result": {"item": "silence_in_the_forest:infected_oak_planks", "count": 4}
 }

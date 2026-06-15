@@ -1,6 +1,16 @@
 {
-  "block.silence_in_the_forest.infected_oak_log": "Oak Log",
-  "block.silence_in_the_forest.infected_oak_planks": "Oak Planks",
-  "block.silence_in_the_forest.infected_oak_log_hatched": "Oak Log",
-  "block.silence_in_the_forest.infected_oak_planks_hatched": "Oak Planks"
+  "entity.silence_in_the_forest.vashta_shadow":                "Vashta Shadow",
+  "block.silence_in_the_forest.vashta_grave":                  "Vashta Remains",
+  "block.silence_in_the_forest.infected_oak_log":              "Oak Log",
+  "block.silence_in_the_forest.infected_oak_planks":           "Oak Planks",
+  "block.silence_in_the_forest.infected_oak_stairs":           "Oak Stairs",
+  "block.silence_in_the_forest.infected_oak_slab":             "Oak Slab",
+  "block.silence_in_the_forest.infected_oak_fence":            "Oak Fence",
+  "block.silence_in_the_forest.infected_oak_fence_gate":       "Oak Fence Gate",
+  "block.silence_in_the_forest.infected_oak_log_hatched":      "Oak Log",
+  "block.silence_in_the_forest.infected_oak_planks_hatched":   "Oak Planks",
+  "block.silence_in_the_forest.infected_oak_stairs_hatched":   "Oak Stairs",
+  "block.silence_in_the_forest.infected_oak_slab_hatched":     "Oak Slab",
+  "block.silence_in_the_forest.infected_oak_fence_hatched":    "Oak Fence",
+  "block.silence_in_the_forest.infected_oak_fence_gate_hatched": "Oak Fence Gate"
 }

@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "type=bottom": { "model": "silence_in_the_forest:block/infected_oak_slab_hatched" },
+    "type=double": { "model": "silence_in_the_forest:block/infected_oak_planks_hatched" },
+    "type=top":    { "model": "silence_in_the_forest:block/infected_oak_slab_top_hatched" }
+  }
+}

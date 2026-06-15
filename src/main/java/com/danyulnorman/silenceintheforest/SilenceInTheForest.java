@@ -15,13 +15,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.monster.Skeleton;
+import com.danyulnorman.silenceintheforest.entity.VashtaShadowEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -47,9 +45,13 @@ public class SilenceInTheForest implements ModInitializer {
 
     private int tickCounter = 0;
 
+    // Track which players have had infected crafting recipes unlocked this session
+    private static final java.util.Set<UUID> recipesAwarded = new java.util.HashSet<>();
+
     @Override
     public void onInitialize() {
         SifBlocks.register();
+        SifEntities.register();
         registerCommands();
         registerChunkLoadEvent();
         registerBlockBreakEvent();
@@ -143,6 +145,23 @@ public class SilenceInTheForest implements ModInitializer {
                                     () -> Component.literal("[SiF] Tree debug outlines: " + (on ? "ON" : "OFF")), false);
                                 return 1;
                             }))
+                        .then(Commands.literal("immune")
+                            .executes(ctx -> {
+                                ServerPlayer player = ctx.getSource().getPlayerOrException();
+                                boolean on = PresenceTracker.toggleImmune(player.getUUID());
+                                ctx.getSource().sendSuccess(
+                                    () -> Component.literal("[SiF] Debug immunity: " + (on ? "ON" : "OFF")), false);
+                                return 1;
+                            }))
+                        .then(Commands.literal("countdown")
+                            .then(Commands.argument("seconds", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 3600))
+                                .executes(ctx -> {
+                                    int secs = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "seconds");
+                                    PresenceTracker.setCountdownSeconds(secs);
+                                    ctx.getSource().sendSuccess(
+                                        () -> Component.literal("[SiF] Countdown set to " + secs + "s."), false);
+                                    return 1;
+                                })))
                         .then(Commands.literal("hatchnow")
                             .executes(ctx -> {
                                 MinecraftServer server = ctx.getSource().getServer();
@@ -155,17 +174,13 @@ public class SilenceInTheForest implements ModInitializer {
                                 java.util.List<BlockPos> blocks = new java.util.ArrayList<>(data.getInfectedBlocks().keySet());
                                 int hatched = 0;
                                 for (BlockPos pos : blocks) {
-                                    net.minecraft.world.level.block.state.BlockState cur = overworld.getBlockState(pos);
-                                    if (cur.is(SifBlocks.INFECTED_OAK_LOG)) {
-                                        overworld.setBlock(pos, SifBlocks.INFECTED_OAK_LOG_HATCHED.defaultBlockState()
-                                                .setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS,
-                                                        cur.getValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS)), 3);
-                                    } else if (cur.is(SifBlocks.INFECTED_OAK_PLANKS)) {
-                                        overworld.setBlock(pos, SifBlocks.INFECTED_OAK_PLANKS_HATCHED.defaultBlockState(), 3);
-                                    }
+                                    net.minecraft.world.level.block.state.BlockState hatchedState =
+                                            SifBlocks.getHatchedState(overworld.getBlockState(pos));
+                                    if (hatchedState != null) overworld.setBlock(pos, hatchedState, 3);
                                     data.removeInfectedBlock(pos);
                                     ServerPlayer nearest = VashtaTreeManager.findNearestPlayer(server, overworld, pos, 64.0);
-                                    if (nearest != null && !PresenceTracker.isMarked(nearest.getUUID())) {
+                                    if (nearest != null && !PresenceTracker.isMarked(nearest.getUUID())
+                                            && !PresenceTracker.isImmune(nearest.getUUID())) {
                                         PresenceTracker.mark(nearest.getUUID());
                                         hatched++;
                                     }
@@ -194,14 +209,50 @@ public class SilenceInTheForest implements ModInitializer {
             // Only care about natural oak logs in an active tree cluster
             if (!state.is(Blocks.OAK_LOG) && !state.is(Blocks.OAK_WOOD)) return;
             VashtaWorldData data = VashtaWorldData.get(serverLevel.getServer());
+
+            // Find which active tree this log belongs to
+            BlockPos matchedRoot = null;
             for (BlockPos treeRoot : data.getActiveTrees()) {
-                if (pos.distSqr(treeRoot) <= TREE_LOG_RADIUS_SQ) {
-                    // Drop an infected log in addition to the regular oak log
-                    Block.popResource(level, pos, new ItemStack(SifBlocks.INFECTED_OAK_LOG));
-                    break;
-                }
+                if (pos.distSqr(treeRoot) <= TREE_LOG_RADIUS_SQ) { matchedRoot = treeRoot; break; }
+            }
+            if (matchedRoot == null) return;
+
+            // Remove vanilla oak log drops and add infected_oak_log directly to
+            // inventory so it stacks with existing infected logs instead of each
+            // pickup going to its own slot.
+            var drops = serverLevel.getEntitiesOfClass(
+                net.minecraft.world.entity.item.ItemEntity.class,
+                new net.minecraft.world.phys.AABB(pos).inflate(1.5),
+                e -> e.getItem().is(Items.OAK_LOG) || e.getItem().is(Items.OAK_WOOD));
+            int count = 0;
+            for (var e : drops) { count += e.getItem().getCount(); e.discard(); }
+            if (count == 0) count = 1; // creative mode has no item drops
+            ItemStack infected = new ItemStack(SifBlocks.INFECTED_OAK_LOG, count);
+            if (!player.getInventory().add(infected)) Block.popResource(level, pos, infected);
+            if (player instanceof ServerPlayer sp) awardInfectedRecipes(sp);
+
+            // Deregister the tree once all its oak logs have been removed
+            if (!hasRemainingOakLogs(serverLevel, matchedRoot)) {
+                data.removeActiveTree(matchedRoot);
+                if (SifConfig.DEBUG_TREES) syncDebugToAll(serverLevel.getServer());
+                LOGGER.info("[SiF] Active tree at {} fully removed", matchedRoot);
             }
         });
+    }
+
+    private static boolean hasRemainingOakLogs(ServerLevel level, BlockPos root) {
+        int r = 8;
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                for (int dy = 0; dy <= r; dy++) {
+                    if ((double)(dx * dx + dy * dy + dz * dz) > TREE_LOG_RADIUS_SQ) continue;
+                    BlockPos check = root.offset(dx, dy, dz);
+                    net.minecraft.world.level.block.state.BlockState s = level.getBlockState(check);
+                    if (s.is(Blocks.OAK_LOG) || s.is(Blocks.OAK_WOOD)) return true;
+                }
+            }
+        }
+        return false;
     }
 
     private void registerPlayerJoinEvent() {
@@ -221,9 +272,12 @@ public class SilenceInTheForest implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             tickCounter++;
 
-            // Proximity and hatch checks throttled to once per second
+            // Proximity, hatch, contamination, and countdown sync throttled to once per second
             if (tickCounter % 20 == 0) {
                 VashtaTreeManager.tickProximity(server);
+                contaminateInventories(server);
+                // Keep client vignette in sync with actual server remaining time
+                if (!PresenceTracker.getAll().isEmpty()) syncToAll(server);
             }
             // Hatch checks every 5 seconds; debug sync piggybacks on same interval
             if (tickCounter % 100 == 0) {
@@ -254,21 +308,53 @@ public class SilenceInTheForest implements ModInitializer {
                 float rate = sprinting ? RATE_SPRINT : (moving ? RATE_WALK : RATE_IDLE);
                 if (PresenceTracker.tickCountdown(uuid, TICK_DELTA * rate)) {
                     ServerLevel level = p.serverLevel();
-                    Skeleton skeleton = EntityType.SKELETON.create(level);
-                    if (skeleton != null) {
-                        skeleton.moveTo(p.getX(), p.getY(), p.getZ(), p.getYRot(), 0f);
-                        for (EquipmentSlot slot : EquipmentSlot.values()) {
-                            ItemStack item = p.getItemBySlot(slot);
-                            if (!item.isEmpty()) skeleton.setItemSlot(slot, item.copy());
-                        }
-                        if (skeleton.getItemBySlot(EquipmentSlot.HEAD).isEmpty()) {
-                            skeleton.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
-                        }
-                        skeleton.addEffect(new MobEffectInstance(
-                                MobEffects.POISON, Integer.MAX_VALUE, 0, false, true));
-                        skeleton.setPersistenceRequired();
-                        level.addFreshEntity(skeleton);
+                    BlockPos deathPos = p.blockPosition();
+
+                    // Collect all player items before kill so they don't scatter
+                    java.util.List<ItemStack> chestItems = new java.util.ArrayList<>();
+                    for (ItemStack stack : p.getInventory().items) {
+                        if (!stack.isEmpty()) chestItems.add(stack.copy());
                     }
+                    for (ItemStack stack : p.getInventory().armor) {
+                        if (!stack.isEmpty()) chestItems.add(stack.copy());
+                    }
+                    for (ItemStack stack : p.getInventory().offhand) {
+                        if (!stack.isEmpty()) chestItems.add(stack.copy());
+                    }
+                    p.getInventory().clearContent();
+
+                    // Place grave — find nearest air block at or adjacent to death position
+                    BlockPos gravePos = null;
+                    for (BlockPos c : new BlockPos[]{deathPos, deathPos.above(),
+                            deathPos.north(), deathPos.south(), deathPos.east(), deathPos.west()}) {
+                        if (level.getBlockState(c).isAir()) { gravePos = c; break; }
+                    }
+                    if (gravePos != null) {
+                        level.setBlock(gravePos, SifBlocks.VASHTA_GRAVE.defaultBlockState(), 3);
+                        if (!chestItems.isEmpty()) {
+                            if (level.getBlockEntity(gravePos) instanceof com.danyulnorman.silenceintheforest.block.VashtaGraveBlockEntity grave) {
+                                grave.setContents(chestItems);
+                            } else {
+                                for (ItemStack item : chestItems) Block.popResource(level, gravePos, item);
+                            }
+                        }
+                    } else if (!chestItems.isEmpty()) {
+                        for (ItemStack item : chestItems) Block.popResource(level, deathPos, item);
+                    }
+
+                    // Spawn a hostile VashtaShadow anchored to the grave — uses the player's skin
+                    VashtaShadowEntity shadow = SifEntities.VASHTA_SHADOW.create(level);
+                    if (shadow != null) {
+                        BlockPos anchor = gravePos != null ? gravePos : deathPos;
+                        shadow.moveTo(anchor.getX() + 0.5, anchor.getY(), anchor.getZ() + 0.5, p.getYRot(), 0f);
+                        shadow.setPlayerUUID(uuid);
+                        shadow.setAnchor(anchor);
+                        shadow.setCustomName(Component.literal("Remains of " + p.getName().getString()));
+                        shadow.setCustomNameVisible(true);
+                        shadow.setPersistenceRequired();
+                        level.addFreshEntity(shadow);
+                    }
+
                     p.getAbilities().invulnerable = false;
                     p.kill();
                     PresenceTracker.unmark(uuid);
@@ -277,6 +363,67 @@ public class SilenceInTheForest implements ModInitializer {
             }
             if (changed) syncToAll(server);
         });
+    }
+
+    // --- Inventory contamination ---
+
+    private static void contaminateInventories(MinecraftServer server) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            var inv = player.getInventory();
+            boolean hasInfected = false;
+            for (int i = 0; i < inv.getContainerSize(); i++) {
+                if (isInfectedItem(inv.getItem(i))) { hasInfected = true; break; }
+            }
+            if (!hasInfected) continue;
+            // Unlock infected recipes the first time a player has infected items
+            if (recipesAwarded.add(player.getUUID())) awardInfectedRecipes(player);
+            // Clear vanilla slots first, then re-add as infected so inventory.add()
+            // merges with existing infected stacks instead of leaving split piles.
+            java.util.List<ItemStack> toConvert = new java.util.ArrayList<>();
+            for (int i = 0; i < inv.getContainerSize(); i++) {
+                ItemStack stack = inv.getItem(i);
+                Item infected = infectedEquivalent(stack.getItem());
+                if (infected != null) {
+                    toConvert.add(new ItemStack(infected, stack.getCount()));
+                    inv.setItem(i, ItemStack.EMPTY);
+                }
+            }
+            for (ItemStack stack : toConvert) {
+                if (!inv.add(stack) && !stack.isEmpty()) {
+                    player.drop(stack, false);
+                }
+            }
+        }
+    }
+
+    private static void awardInfectedRecipes(ServerPlayer player) {
+        player.awardRecipesByKey(new ResourceLocation[]{
+            new ResourceLocation(MOD_ID, "infected_oak_planks"),
+            new ResourceLocation(MOD_ID, "infected_oak_stairs"),
+            new ResourceLocation(MOD_ID, "infected_oak_slab"),
+            new ResourceLocation(MOD_ID, "infected_oak_fence"),
+            new ResourceLocation(MOD_ID, "infected_oak_fence_gate")
+        });
+    }
+
+    private static boolean isInfectedItem(ItemStack stack) {
+        return !stack.isEmpty() && (
+            stack.is(SifBlocks.INFECTED_OAK_LOG.asItem()) ||
+            stack.is(SifBlocks.INFECTED_OAK_PLANKS.asItem()) ||
+            stack.is(SifBlocks.INFECTED_OAK_STAIRS.asItem()) ||
+            stack.is(SifBlocks.INFECTED_OAK_SLAB.asItem()) ||
+            stack.is(SifBlocks.INFECTED_OAK_FENCE.asItem()) ||
+            stack.is(SifBlocks.INFECTED_OAK_FENCE_GATE.asItem()));
+    }
+
+    private static Item infectedEquivalent(Item item) {
+        if (item == Items.OAK_LOG)        return SifBlocks.INFECTED_OAK_LOG.asItem();
+        if (item == Items.OAK_PLANKS)     return SifBlocks.INFECTED_OAK_PLANKS.asItem();
+        if (item == Items.OAK_STAIRS)     return SifBlocks.INFECTED_OAK_STAIRS.asItem();
+        if (item == Items.OAK_SLAB)       return SifBlocks.INFECTED_OAK_SLAB.asItem();
+        if (item == Items.OAK_FENCE)      return SifBlocks.INFECTED_OAK_FENCE.asItem();
+        if (item == Items.OAK_FENCE_GATE) return SifBlocks.INFECTED_OAK_FENCE_GATE.asItem();
+        return null;
     }
 
     // --- Sync helpers ---
@@ -296,7 +443,10 @@ public class SilenceInTheForest implements ModInitializer {
         FriendlyByteBuf buf = PacketByteBufs.create();
         Set<UUID> marked = PresenceTracker.getAll();
         buf.writeInt(marked.size());
-        for (UUID uuid : marked) buf.writeUUID(uuid);
+        for (UUID uuid : marked) {
+            buf.writeUUID(uuid);
+            buf.writeFloat(PresenceTracker.getRemaining(uuid));
+        }
         return buf;
     }
 
