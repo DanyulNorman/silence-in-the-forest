@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0] — 2026-06-16
+
+### Added
+
+- **Second shadow companion** — a marked player now trails a second, subtly-wrong shadow.
+  - Outside Iris (or with no shaderpack active), renders as the original flat blob-shadow quad — checked live each frame via Iris's `isShaderPackInUse()` API (reflection-based, no hard dependency), so toggling a shaderpack on/off mid-session switches behavior immediately.
+  - Under an active Iris shaderpack, instead spawns a client-only, never-networked `ShadowCompanionEntity` rendered with a fully invisible (zero-alpha translucent) player model, so Iris's shadow pass still picks up its depth geometry and casts a real, lit shadow.
+  - Position tracks the player exactly plus a fixed sideways offset (avoids sitting on top of the player, which previously caused depth-buffer "cutout" artifacts through water and the player's own skin overlay layer).
+  - Facing lags behind the player's actual yaw with a fixed skew, lerped wrap-safe each frame, so the companion turns late and never lines up with the player's own shadow.
+  - Leans slightly (10°) to keep the silhouette from ever being a clean duplicate, while staying upright enough that the cast shadow doesn't read as visibly shortened or thin.
+
+### Changed
+
+- **Debug commands gated behind cheats** — `/sif debug ...` (mark, unmark, immune, hatchnow, etc.) now requires permission level 2, the same tier as vanilla's `/gamemode` and `/give`. Previously usable by any player; now only reachable by ops, or a singleplayer host with "Allow Cheats" enabled.
+
+---
+
 ## [0.1.1] — 2026-06-14
 
 ### Added

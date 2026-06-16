@@ -64,6 +64,11 @@ public class SilenceInTheForest implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
             dispatcher.register(
                 Commands.literal("sif")
+                    // Permission level 2 matches vanilla's other cheat-tier commands
+                    // (/gamemode, /give) — only usable by ops, or the host player when
+                    // "Allow Cheats" is on in singleplayer. Keeps debug-only commands
+                    // like unmark/immune/hatchnow out of reach during normal play.
+                    .requires(source -> source.hasPermission(2))
                     .then(Commands.literal("debug")
                         .then(Commands.literal("mark")
                             .executes(ctx -> {

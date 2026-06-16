@@ -24,6 +24,14 @@ loom {
 		}
 	}
 
+	runs {
+		client {
+			// Sodium's early driver scanner rejects the LWJGL 3.3.2-snapshot that Loom's
+			// dependency resolution pulls in for this MC version, even though it works fine.
+			// Dev-environment-only workaround for testing Iris/Sodium shaderpacks locally.
+			property 'sodium.checks.issue2561', 'false'
+		}
+	}
 }
 
 dependencies {
