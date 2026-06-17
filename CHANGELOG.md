@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.3.0] — 2026-06-17
+
+### Added
+
+- **Vashta Shadow skin rendering** — the shadow mob now wears the dead player's actual Minecraft skin.
+  - Per-region cloth tinting: sleeve, pants, and jacket colors are sampled directly from the player's skin texture via GPU readback (`glGetTexImage`) and applied to the tattered cloth overlay. Outer-layer UV regions are checked first (with a minimum opaque-pixel threshold to avoid sparse/dark border pixels skewing the average); falls back to the base layer if the outer layer is too sparse.
+  - Skin resolution: uses `PlayerInfo.getSkinLocation()` as a fast path (available immediately in-session), then fires `SkinManager.registerSkins` once to self-correct if PlayerInfo still held a loading placeholder. Offline fallback (save/reload with the player not in the session) uses async `fillProfileProperties` → `registerSkins` callback.
+  - Caches resolved skin and tint values per UUID; invalidates tint cache when a confirmed skin arrives, so colors re-resolve on the next frame.
+
+- **Shadow inventory** — the Vashta Shadow carries the dead player's full inventory (36 main + 4 armor + 1 offhand slots). Items drop in full when the shadow is killed — the player must hunt down their own remains to recover gear. Inventory persists across world saves via NBT.
+
+- **Grave marker block** — a simple carved-bone marker block (`vashta_grave`) is placed at the death position as a landmark. Drops itself when broken. Replaces the previous chest-like grave block entity.
+
+- **Death coordinates in chat** — on death, the player receives a `[SiF] Your remains haunt X, Y, Z` message so they can navigate back even if the grave is out of sight.
+
+### Changed
+
+- **Second shadow offset** — positional side offset increased from 0.4 to 0.6 blocks (perpendicular to player facing) so the double shadow reads as clearly distinct rather than a subtle blur.
+- **Second shadow yaw skew removed** — companion now faces the same direction as the player (with the existing rotation lag), giving a clean parallel double shadow instead of a tilted/angled silhouette variant.
+- **Grave block simplified** — `VashtaGraveBlock` and `VashtaGraveBlockEntity` removed; replaced with a plain `Block` using bone block sound and no block entity. The shadow entity now owns the player's inventory, not the grave block.
+
+---
+
 ## [0.2.0] — 2026-06-16
 
 ### Added
