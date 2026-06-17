@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -328,7 +329,7 @@ public class SilenceInTheForest implements ModInitializer {
                     }
                     p.getInventory().clearContent();
 
-                    // Place grave — find nearest air block at or adjacent to death position
+                    // Place a carved bone grave marker near the death position as a landmark
                     BlockPos gravePos = null;
                     for (BlockPos c : new BlockPos[]{deathPos, deathPos.above(),
                             deathPos.north(), deathPos.south(), deathPos.east(), deathPos.west()}) {
@@ -336,28 +337,31 @@ public class SilenceInTheForest implements ModInitializer {
                     }
                     if (gravePos != null) {
                         level.setBlock(gravePos, SifBlocks.VASHTA_GRAVE.defaultBlockState(), 3);
-                        if (!chestItems.isEmpty()) {
-                            if (level.getBlockEntity(gravePos) instanceof com.danyulnorman.silenceintheforest.block.VashtaGraveBlockEntity grave) {
-                                grave.setContents(chestItems);
-                            } else {
-                                for (ItemStack item : chestItems) Block.popResource(level, gravePos, item);
-                            }
-                        }
-                    } else if (!chestItems.isEmpty()) {
-                        for (ItemStack item : chestItems) Block.popResource(level, deathPos, item);
                     }
 
-                    // Spawn a hostile VashtaShadow anchored to the grave — uses the player's skin
+                    // Spawn a hostile VashtaShadow carrying the player's inventory.
+                    // Items drop when the shadow is killed — player must hunt their own remains.
                     VashtaShadowEntity shadow = SifEntities.VASHTA_SHADOW.create(level);
                     if (shadow != null) {
-                        BlockPos anchor = gravePos != null ? gravePos : deathPos;
-                        shadow.moveTo(anchor.getX() + 0.5, anchor.getY(), anchor.getZ() + 0.5, p.getYRot(), 0f);
+                        shadow.moveTo(deathPos.getX() + 0.5, deathPos.getY(), deathPos.getZ() + 0.5, p.getYRot(), 0f);
                         shadow.setPlayerUUID(uuid);
-                        shadow.setAnchor(anchor);
+                        shadow.setPlayerName(p.getName().getString());
+                        shadow.setInventoryContents(chestItems);
+                        shadow.setAnchor(deathPos);
                         shadow.setCustomName(Component.literal("Remains of " + p.getName().getString()));
                         shadow.setCustomNameVisible(true);
                         shadow.setPersistenceRequired();
                         level.addFreshEntity(shadow);
+                        p.sendSystemMessage(
+                            Component.literal("[SiF] ").withStyle(ChatFormatting.DARK_GRAY)
+                                .append(Component.literal("Your remains haunt ")
+                                    .withStyle(ChatFormatting.GRAY))
+                                .append(Component.literal(
+                                    deathPos.getX() + ", " + deathPos.getY() + ", " + deathPos.getZ())
+                                    .withStyle(ChatFormatting.WHITE)));
+                    } else if (!chestItems.isEmpty()) {
+                        // Shadow couldn't spawn — drop items directly so they're not lost
+                        for (ItemStack item : chestItems) Block.popResource(level, deathPos, item);
                     }
 
                     p.getAbilities().invulnerable = false;

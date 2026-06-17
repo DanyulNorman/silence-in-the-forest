@@ -7,7 +7,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.*;
-import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -36,12 +35,10 @@ public class SifBlocks {
     public static final FenceGateBlock INFECTED_OAK_FENCE_GATE = new InfectedOakFenceGate(
             BlockBehaviour.Properties.copy(Blocks.OAK_FENCE_GATE));
 
-    // --- Grave: spawns at death location, drops all stored items when broken ---
+    // --- Grave marker: placed at death position as a landmark ---
 
-    public static final VashtaGraveBlock VASHTA_GRAVE = new VashtaGraveBlock(
-            BlockBehaviour.Properties.of().strength(2.0f).sound(SoundType.STONE));
-
-    public static BlockEntityType<VashtaGraveBlockEntity> VASHTA_GRAVE_ENTITY;
+    public static final Block VASHTA_GRAVE = new Block(
+            BlockBehaviour.Properties.of().strength(1.5f).sound(SoundType.BONE_BLOCK));
 
     // --- Hatched variants (cosmetic only, drop nothing) ---
 
@@ -67,11 +64,7 @@ public class SifBlocks {
     // --- Registration ---
 
     public static void register() {
-        reg("vashta_grave", VASHTA_GRAVE);
-        VASHTA_GRAVE_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,
-                new ResourceLocation(SilenceInTheForest.MOD_ID, "vashta_grave"),
-                BlockEntityType.Builder.of(VashtaGraveBlockEntity::new, VASHTA_GRAVE).build(null));
-
+        reg("vashta_grave",                   VASHTA_GRAVE);
         reg("infected_oak_log",               INFECTED_OAK_LOG);
         reg("infected_oak_planks",            INFECTED_OAK_PLANKS);
         reg("infected_oak_stairs",            INFECTED_OAK_STAIRS);

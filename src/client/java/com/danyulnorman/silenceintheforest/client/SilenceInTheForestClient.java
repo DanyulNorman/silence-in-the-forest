@@ -51,18 +51,12 @@ public class SilenceInTheForestClient implements ClientModInitializer {
     // catch-up as the player turns. Position itself tracks the player exactly (plus the
     // fixed side offset below), no positional lag.
     private static final float SECOND_SHADOW_ROTATION_LAG = 0.06f;
-    // Fixed sideways offset (perpendicular to the player's real facing) from the player's
-    // exact position. Needed for two reasons: (1) RenderType.entityTranslucent writes real
-    // depth even at alpha=0 — sitting exactly on top of the player pollutes the depth buffer
-    // under the player's own translucent skin overlay and under water, causing visible
-    // "see-through" holes; (2) under a shaderpack, a companion at the exact same spot casts
-    // a shadow nearly coincident with the player's real one, making the two hard to tell apart.
-    private static final double SECOND_SHADOW_SIDE_OFFSET = 0.4;
-    // Fixed offset from the player's actual facing — without this, a laid-down companion
-    // facing exactly the same way as the player casts a shadow shaped just like a plain
-    // duplicate of the player's own. Skewing it keeps the second shadow's silhouette
-    // visibly wrong/different no matter which way the player turns.
-    private static final float SECOND_SHADOW_YAW_SKEW = 35f;
+    // Fixed sideways offset (perpendicular to the player's real facing) — large enough
+    // that the second shadow is clearly distinct from the player's own.
+    private static final double SECOND_SHADOW_SIDE_OFFSET = 0.6;
+    // No yaw skew — the second shadow faces the same direction as the player (with lag),
+    // so it reads as a true parallel double rather than a tilted silhouette.
+    private static final float SECOND_SHADOW_YAW_SKEW = 0f;
 
     // Use vanilla's own shadow texture so the second shadow is indistinguishable from the first
     private static final ResourceLocation SHADOW_TEXTURE =
@@ -97,7 +91,7 @@ public class SilenceInTheForestClient implements ClientModInitializer {
     private static final int   STATIC_REFRESH_INTERVAL = 2;      // frames between GPU uploads
     private static final float STATIC_START_PROGRESS   = 0.4f;   // 40% elapsed before any static
     private static final float STATIC_FULL_PROGRESS    = 0.9f;   // 90% elapsed = max static
-    private static final float STATIC_MAX_ALPHA        = 0.85f;
+    private static final float STATIC_MAX_ALPHA        = 0.3f;
 
     private DynamicTexture    staticDynTexture;
     private ResourceLocation  staticTexId;
@@ -367,10 +361,12 @@ public class SilenceInTheForestClient implements ClientModInitializer {
                 float ey = Math.abs((float) py / (STATIC_SIZE - 1) * 2f - 1f);
                 // Radial (Euclidean) distance: 0 at centre, grows smoothly outward —
                 // stretched onto the screen quad this becomes an ellipse, not a square ring.
-                // Inner ~45% of screen is fully transparent; ramps to full near the corners.
+                // Inner ~65% of screen stays fully transparent; ramps up only in the
+                // outermost corners, and the cubic falloff (vs. squared) keeps that ramp
+                // gentler so even the corners read as a faint flicker, not a wall of noise.
                 float dist = (float) Math.sqrt(ex * ex + ey * ey);
-                float w = Mth.clamp((dist - 0.45f) / 0.55f, 0f, 1f);
-                edgeWeights[py * STATIC_SIZE + px] = w * w;
+                float w = Mth.clamp((dist - 0.65f) / 0.35f, 0f, 1f);
+                edgeWeights[py * STATIC_SIZE + px] = w * w * w;
             }
         }
         staticDynTexture = new DynamicTexture(img);
@@ -384,7 +380,7 @@ public class SilenceInTheForestClient implements ClientModInitializer {
             for (int px = 0; px < STATIC_SIZE; px++) {
                 float w = edgeWeights[py * STATIC_SIZE + px] * intensity;
                 int color;
-                if (w > 0.01f && staticRng.nextFloat() < w * 0.65f) {
+                if (w > 0.01f && staticRng.nextFloat() < w * 0.35f) {
                     int bright = 170 + staticRng.nextInt(86);   // 170–255: mix of gray and white flickers
                     int alpha  = Math.min(255, (int)(w * STATIC_MAX_ALPHA * 255));
                     // NativeImage stores ABGR: alpha high byte, then B, G, R (for grayscale B=G=R=bright)
