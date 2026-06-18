@@ -8,13 +8,10 @@ import java.util.Set;
 import java.util.UUID;
 
 public class PresenceTracker {
-    public static float COUNTDOWN_SECONDS    = 300f;
-    // How long to sprint continuously to escape the mark
-    public static final float SPRINT_ESCAPE_SECONDS = 10f;
 
     /** Debug override — also clamps any active countdowns to the new ceiling. */
     public static void setCountdownSeconds(float seconds) {
-        COUNTDOWN_SECONDS = seconds;
+        SifConfig.COUNTDOWN_SECONDS = seconds;
         countdowns.replaceAll((uuid, remaining) -> Math.min(remaining, seconds));
     }
 
@@ -27,7 +24,7 @@ public class PresenceTracker {
 
     public static void mark(UUID uuid) {
         if (!marked.contains(uuid)) {
-            countdowns.put(uuid, COUNTDOWN_SECONDS);
+            countdowns.put(uuid, SifConfig.COUNTDOWN_SECONDS);
         }
         marked.add(uuid);
     }
@@ -75,7 +72,7 @@ public class PresenceTracker {
      */
     public static boolean tickSprint(UUID uuid, float deltaSeconds) {
         float accumulated = sprintTimers.getOrDefault(uuid, 0f) + deltaSeconds;
-        if (accumulated >= SPRINT_ESCAPE_SECONDS) {
+        if (accumulated >= SifConfig.SPRINT_ESCAPE_SECONDS) {
             sprintTimers.remove(uuid);
             return true;
         }

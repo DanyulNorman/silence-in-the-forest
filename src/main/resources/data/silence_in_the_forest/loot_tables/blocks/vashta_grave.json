@@ -3,16 +3,17 @@
     "pools": [
         {
             "bonus_rolls": 0.0,
-            "conditions": [
-                { "condition": "minecraft:survives_explosion" }
-            ],
             "entries": [
                 {
                     "type": "minecraft:item",
-                    "name": "silence_in_the_forest:vashta_grave"
+                    "name": "minecraft:bone"
                 }
             ],
-            "rolls": 1.0
+            "rolls": {
+                "type": "minecraft:uniform",
+                "min": 1.0,
+                "max": 3.0
+            }
         }
     ]
 }

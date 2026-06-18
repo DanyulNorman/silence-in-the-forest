@@ -1,9 +1,11 @@
 package com.danyulnorman.silenceintheforest.client.render;
 
+import com.danyulnorman.silenceintheforest.SifConfig;
 import com.danyulnorman.silenceintheforest.entity.ShadowCompanionEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -13,34 +15,21 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 
 /**
- * Renders a full, motionless player model standing upright but leaned sideways at the
- * feet, oriented relative to the entity's own facing direction (driven by the
- * companion's lagged + skewed yaw — see SilenceInTheForestClient), through
- * RenderType.entityTranslucent with alpha forced to 0. A zero-alpha translucent quad
- * is invisible in the color pass yet still writes real depth-buffer geometry, which a
- * shaderpack's shadow pass (Iris) re-renders and casts a proper shadow from. Staying
- * upright (rather than laid flat) keeps the cast shadow a proper sun-driven length;
- * leaning sideways rather than forward/back keeps the body out of the one specific path
- * (directly behind the player) where it could occlude a low sun and shade the player's
- * own model. The yaw skew further keeps the cast silhouette from matching the player's
- * own shadow shape.
+ * Renders a full, motionless player model standing upright, oriented to the companion's
+ * lagged yaw (see SilenceInTheForestClient), through RenderType.entityTranslucent with
+ * alpha forced to 0. A zero-alpha translucent model is invisible in the colour pass yet
+ * still writes real depth-buffer geometry, which a shaderpack's shadow pass (Iris)
+ * re-renders to cast a proper player-shaped shadow alongside the real one.
  */
 public class ShadowCompanionRenderer extends EntityRenderer<ShadowCompanionEntity> {
 
     private static final ResourceLocation SKIN_TEXTURE = DefaultPlayerSkin.getDefaultSkin();
 
-    // Lean sideways from the feet (pivot point is the entity's own origin, at ground
-    // level) rather than forward/back, so the body stays upright enough to cast a
-    // normal-length shadow while still reading as subtly, consistently wrong. Kept small —
-    // at 30 degrees the lean itself visibly shortened the cast shadow (cos(30) ~= 0.87 of
-    // full height) and, at sun angles aligned with the lean axis, made it look paper-thin.
-    // The yaw skew (see SilenceInTheForestClient.SECOND_SHADOW_YAW_SKEW) does the bulk of
-    // the "always a different angle than the player" work without that cost — this tilt is
-    // just enough to keep the silhouette from ever being a clean duplicate.
-    private static final float SIDE_TILT_DEGREES = 10f;
 
     // Type parameter is never exercised (renderToBuffer doesn't touch it) — LivingEntity
     // just satisfies PlayerModel's bound since our companion entity isn't one.
@@ -61,12 +50,33 @@ public class ShadowCompanionRenderer extends EntityRenderer<ShadowCompanionEntit
         // Establish facing first (same convention LivingEntityRenderer uses), then tilt around
         // the entity's own local Z axis so the sideways lean follows wherever it's facing.
         poseStack.mulPose(Axis.YP.rotationDegrees(180.0f - entityYaw));
-        poseStack.mulPose(Axis.ZP.rotationDegrees(SIDE_TILT_DEGREES));
-        poseStack.scale(-1.0f, -1.0f, 1.0f);
+        poseStack.mulPose(Axis.ZP.rotationDegrees(SifConfig.DEBUG_SHADOW_TILT));
+        poseStack.scale(-0.9375f, -0.9375f, 0.9375f);
         poseStack.translate(0.0, -1.5010000467300415, 0.0);
 
+        model.young = false;
+
+        // Mirror the tracked player's limb animation so the shadow silhouette matches.
+        if (entity.trackedPlayerUUID != null) {
+            var level = Minecraft.getInstance().level;
+            if (level != null) {
+                Player player = level.getPlayerByUUID(entity.trackedPlayerUUID);
+                if (player != null) {
+                    float limbSwing       = player.walkAnimation.position(partialTicks);
+                    float limbSwingAmount = player.walkAnimation.speed(partialTicks);
+                    float ageInTicks      = (float) player.tickCount + partialTicks;
+                    float bodyYaw  = Mth.rotLerp(partialTicks, player.yBodyRotO, player.yBodyRot);
+                    float headYaw  = Mth.rotLerp(partialTicks, player.yHeadRotO, player.yHeadRot);
+                    float netHeadYaw = headYaw - bodyYaw;
+                    float headPitch  = Mth.lerp(partialTicks, player.xRotO, player.getXRot());
+                    model.setupAnim(player, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
+                }
+            }
+        }
+
+        float rgba = SifConfig.DEBUG_SHADOW_VISIBLE ? 1f : 0f;
         VertexConsumer consumer = buffer.getBuffer(RenderType.entityTranslucent(SKIN_TEXTURE));
-        model.renderToBuffer(poseStack, consumer, packedLight, OverlayTexture.NO_OVERLAY, 0f, 0f, 0f, 0f);
+        model.renderToBuffer(poseStack, consumer, packedLight, OverlayTexture.NO_OVERLAY, rgba, rgba, rgba, rgba);
 
         poseStack.popPose();
     }

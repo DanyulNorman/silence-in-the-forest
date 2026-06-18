@@ -1,6 +1,5 @@
 package com.danyulnorman.silenceintheforest.client;
 
-import com.danyulnorman.silenceintheforest.PresenceTracker;
 import com.danyulnorman.silenceintheforest.SifConfig;
 import com.danyulnorman.silenceintheforest.SifEntities;
 import com.danyulnorman.silenceintheforest.SifPackets;
@@ -48,14 +47,10 @@ public class SilenceInTheForestClient implements ClientModInitializer {
     private static final float SECOND_SHADOW_RADIUS = 0.5f;
     private static final float SECOND_SHADOW_ALPHA = 0.5f;
     // Lerp factor per frame for the companion's facing — lower = more lag, creepier
-    // catch-up as the player turns. Position itself tracks the player exactly (plus the
-    // fixed side offset below), no positional lag.
+    // catch-up as the player turns. Position itself tracks the player exactly (plus a
+    // configurable side offset), no positional lag.
     private static final float SECOND_SHADOW_ROTATION_LAG = 0.06f;
-    // Fixed sideways offset (perpendicular to the player's real facing) — large enough
-    // that the second shadow is clearly distinct from the player's own.
-    private static final double SECOND_SHADOW_SIDE_OFFSET = 0.6;
-    // No yaw skew — the second shadow faces the same direction as the player (with lag),
-    // so it reads as a true parallel double rather than a tilted silhouette.
+    // No yaw skew — the second shadow faces the same direction as the player (with lag).
     private static final float SECOND_SHADOW_YAW_SKEW = 0f;
 
     // Use vanilla's own shadow texture so the second shadow is indistinguishable from the first
@@ -166,8 +161,8 @@ public class SilenceInTheForestClient implements ClientModInitializer {
                 Vec3 playerPos = player.getPosition(partialTick);
                 float actualYaw = Mth.lerp(partialTick, player.yRotO, player.getYRot());
                 float actualYawRad = (float) Math.toRadians(actualYaw);
-                double sideX = Math.cos(actualYawRad) * SECOND_SHADOW_SIDE_OFFSET;
-                double sideZ = Math.sin(actualYawRad) * SECOND_SHADOW_SIDE_OFFSET;
+                double sideX = Math.cos(actualYawRad) * SifConfig.DEBUG_SHADOW_DISTANCE;
+                double sideZ = Math.sin(actualYawRad) * SifConfig.DEBUG_SHADOW_DISTANCE;
                 Vec3 lagged = new Vec3(playerPos.x + sideX, playerPos.y, playerPos.z + sideZ);
 
                 // Facing lags behind the player's actual yaw (plus a fixed skew) — lerp toward
@@ -207,6 +202,7 @@ public class SilenceInTheForestClient implements ClientModInitializer {
                         companion = SifEntities.SHADOW_COMPANION.create(client.level);
                         companion.setPos(lagged.x, lagged.y, lagged.z);
                         companion.setYRot(laggedYaw);
+                        companion.trackedPlayerUUID = uuid;
                         companion.setId(nextCompanionId--);
                         client.level.putNonPlayerEntity(companion.getId(), companion);
                         shadowCompanions.put(uuid, companion);
@@ -215,8 +211,7 @@ public class SilenceInTheForestClient implements ClientModInitializer {
                     }
                 }
                 if (companion != null) {
-                    companion.setTarget(lagged);
-                    companion.setTargetYaw(laggedYaw);
+                    companion.pushPosition(lagged, laggedYaw);
                 } else {
                     // Entity creation failed — fall back to the manual draw for this frame.
                     renderBlobShadow(matrices, lagged, cameraPos, SECOND_SHADOW_RADIUS, SECOND_SHADOW_ALPHA);
@@ -272,7 +267,7 @@ public class SilenceInTheForestClient implements ClientModInitializer {
             if (lastRemaining != null && lastSync != null) {
                 float elapsedSinceSync = (System.currentTimeMillis() - lastSync) / 1000f;
                 float currentRemaining = Math.max(0f, lastRemaining - elapsedSinceSync);
-                progress = Math.min(1f - currentRemaining / PresenceTracker.COUNTDOWN_SECONDS, 1f);
+                progress = Math.min(1f - currentRemaining / SifConfig.COUNTDOWN_SECONDS, 1f);
             } else {
                 progress = 0f;
             }

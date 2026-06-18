@@ -2,6 +2,7 @@ package com.danyulnorman.silenceintheforest;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
@@ -10,6 +11,8 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -20,6 +23,7 @@ import com.danyulnorman.silenceintheforest.entity.VashtaShadowEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -48,9 +52,12 @@ public class SilenceInTheForest implements ModInitializer {
 
     // Track which players have had infected crafting recipes unlocked this session
     private static final java.util.Set<UUID> recipesAwarded = new java.util.HashSet<>();
+    // Grave position stored at death; consumed on next respawn to give the soul compass
+    private static final Map<UUID, BlockPos> pendingCompass = new ConcurrentHashMap<>();
 
     @Override
     public void onInitialize() {
+        SifConfig.load();
         SifBlocks.register();
         SifEntities.register();
         registerCommands();
@@ -59,6 +66,7 @@ public class SilenceInTheForest implements ModInitializer {
         registerPlayerJoinEvent();
         registerPlayerLeaveEvent();
         registerCountdownTick();
+        registerRespawnCompass();
     }
 
     private void registerCommands() {
@@ -168,6 +176,33 @@ public class SilenceInTheForest implements ModInitializer {
                                         () -> Component.literal("[SiF] Countdown set to " + secs + "s."), false);
                                     return 1;
                                 })))
+                        .then(Commands.literal("shadow")
+                            .then(Commands.literal("tilt")
+                                .then(Commands.argument("degrees", com.mojang.brigadier.arguments.FloatArgumentType.floatArg(0f, 30f))
+                                    .executes(ctx -> {
+                                        float deg = com.mojang.brigadier.arguments.FloatArgumentType.getFloat(ctx, "degrees");
+                                        SifConfig.DEBUG_SHADOW_TILT = deg;
+                                        ctx.getSource().sendSuccess(
+                                            () -> Component.literal("[SiF] Shadow tilt: " + deg + "°"), false);
+                                        return 1;
+                                    })))
+                            .then(Commands.literal("visible")
+                                .executes(ctx -> {
+                                    SifConfig.DEBUG_SHADOW_VISIBLE = !SifConfig.DEBUG_SHADOW_VISIBLE;
+                                    boolean on = SifConfig.DEBUG_SHADOW_VISIBLE;
+                                    ctx.getSource().sendSuccess(
+                                        () -> Component.literal("[SiF] Shadow visible: " + (on ? "ON" : "OFF")), false);
+                                    return 1;
+                                }))
+                            .then(Commands.literal("distance")
+                                .then(Commands.argument("blocks", com.mojang.brigadier.arguments.FloatArgumentType.floatArg(0.1f, 3.0f))
+                                    .executes(ctx -> {
+                                        float dist = com.mojang.brigadier.arguments.FloatArgumentType.getFloat(ctx, "blocks");
+                                        SifConfig.DEBUG_SHADOW_DISTANCE = dist;
+                                        ctx.getSource().sendSuccess(
+                                            () -> Component.literal("[SiF] Shadow distance: " + dist + " blocks"), false);
+                                        return 1;
+                                    }))))
                         .then(Commands.literal("hatchnow")
                             .executes(ctx -> {
                                 MinecraftServer server = ctx.getSource().getServer();
@@ -212,6 +247,23 @@ public class SilenceInTheForest implements ModInitializer {
     private void registerBlockBreakEvent() {
         PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, blockEntity) -> {
             if (!(level instanceof ServerLevel serverLevel)) return;
+
+            // Grave broken — cancel pending compass and remove from breaker's inventory
+            if (state.is(SifBlocks.VASHTA_GRAVE)) {
+                pendingCompass.values().remove(pos);
+                for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+                    ItemStack stack = player.getInventory().getItem(i);
+                    if (!stack.is(Items.COMPASS)) continue;
+                    CompoundTag nbt = stack.getTag();
+                    if (nbt == null || !nbt.contains("LodestonePos")) continue;
+                    if (NbtUtils.readBlockPos(nbt.getCompound("LodestonePos")).equals(pos)) {
+                        player.getInventory().setItem(i, ItemStack.EMPTY);
+                        break;
+                    }
+                }
+                return;
+            }
+
             // Only care about natural oak logs in an active tree cluster
             if (!state.is(Blocks.OAK_LOG) && !state.is(Blocks.OAK_WOOD)) return;
             VashtaWorldData data = VashtaWorldData.get(serverLevel.getServer());
@@ -265,6 +317,23 @@ public class SilenceInTheForest implements ModInitializer {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             syncTo(handler.player);
             if (SifConfig.DEBUG_TREES) syncDebugTo(handler.player);
+        });
+    }
+
+    private void registerRespawnCompass() {
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
+            BlockPos gravePos = pendingCompass.remove(newPlayer.getUUID());
+            if (gravePos == null) return;
+            ItemStack compass = new ItemStack(Items.COMPASS);
+            CompoundTag nbt = compass.getOrCreateTag();
+            nbt.put("LodestonePos", NbtUtils.writeBlockPos(gravePos));
+            nbt.putString("LodestoneDimension", "minecraft:overworld");
+            nbt.putBoolean("LodestoneTracked", false);
+            compass.setHoverName(Component.literal("Soul Compass")
+                    .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.ITALIC));
+            if (!newPlayer.getInventory().add(compass)) {
+                Block.popResource(newPlayer.level(), newPlayer.blockPosition(), compass);
+            }
         });
     }
 
@@ -337,6 +406,8 @@ public class SilenceInTheForest implements ModInitializer {
                     }
                     if (gravePos != null) {
                         level.setBlock(gravePos, SifBlocks.VASHTA_GRAVE.defaultBlockState(), 3);
+                        // Queue a soul compass for the player's next respawn pointing here
+                        pendingCompass.put(uuid, gravePos);
                     }
 
                     // Spawn a hostile VashtaShadow carrying the player's inventory.

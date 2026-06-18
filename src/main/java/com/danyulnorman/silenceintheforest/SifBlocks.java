@@ -37,7 +37,7 @@ public class SifBlocks {
 
     // --- Grave marker: placed at death position as a landmark ---
 
-    public static final Block VASHTA_GRAVE = new Block(
+    public static final Block VASHTA_GRAVE = new VashtaGraveBlock(
             BlockBehaviour.Properties.of().strength(1.5f).sound(SoundType.BONE_BLOCK));
 
     // --- Hatched variants (cosmetic only, drop nothing) ---

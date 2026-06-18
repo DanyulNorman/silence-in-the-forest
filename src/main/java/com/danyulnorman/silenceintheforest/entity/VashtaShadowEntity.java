@@ -1,5 +1,6 @@
 package com.danyulnorman.silenceintheforest.entity;
 
+import com.danyulnorman.silenceintheforest.SifConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -33,8 +34,6 @@ public class VashtaShadowEntity extends Zombie {
     private static final EntityDataAccessor<Optional<BlockPos>> DATA_ANCHOR =
             SynchedEntityData.defineId(VashtaShadowEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
 
-    // Wander radius while idle
-    private static final int PATROL_RADIUS = 10;
     // Stop chasing and return home beyond this distance
     private static final int RETURN_RADIUS = 16;
 
@@ -81,7 +80,7 @@ public class VashtaShadowEntity extends Zombie {
 
     public void setAnchor(BlockPos pos) {
         this.entityData.set(DATA_ANCHOR, Optional.of(pos));
-        this.restrictTo(pos, PATROL_RADIUS);
+        this.restrictTo(pos, SifConfig.SHADOW_PATROL_RADIUS);
     }
 
     public BlockPos getAnchorPos() {

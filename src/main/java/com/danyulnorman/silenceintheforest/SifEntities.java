@@ -21,7 +21,7 @@ public class SifEntities {
     // entity-shadow rendering can draw the "second shadow" trailing a marked player.
     public static final EntityType<ShadowCompanionEntity> SHADOW_COMPANION = EntityType.Builder
             .<ShadowCompanionEntity>of(ShadowCompanionEntity::new, MobCategory.MISC)
-            .sized(0.5f, 0.1f)
+            .sized(0.6f, 1.8f)
             .noSave()
             .build("shadow_companion");
 

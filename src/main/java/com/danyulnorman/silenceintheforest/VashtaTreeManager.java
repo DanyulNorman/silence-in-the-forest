@@ -136,7 +136,7 @@ public class VashtaTreeManager {
                     proximityThresholds.put(uuid, threshold);
                 }
                 // Night counts double — feels more dangerous in the dark
-                int increment = isNight ? 2 : 1;
+                int increment = isNight ? SifConfig.NIGHT_MULTIPLIER : 1;
                 int secs = proximitySeconds.getOrDefault(uuid, 0) + increment;
                 if (secs >= proximityThresholds.get(uuid)) {
                     PresenceTracker.mark(uuid);
