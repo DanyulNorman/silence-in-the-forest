@@ -3,7 +3,6 @@ package com.danyulnorman.silenceintheforest.block;
 import com.danyulnorman.silenceintheforest.VashtaWorldData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -14,10 +13,8 @@ public class InfectedOakStairsHatched extends StairBlock {
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        if (!level.isClientSide && !state.is(newState.getBlock()) && level instanceof ServerLevel serverLevel) {
-            VashtaWorldData.get(serverLevel.getServer()).removeHatchedBlock(pos);
-        }
-        super.onRemove(state, level, pos, newState, isMoving);
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        VashtaWorldData.get(level.getServer()).removeHatchedBlock(pos);
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
     }
 }

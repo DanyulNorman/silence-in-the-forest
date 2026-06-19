@@ -2,23 +2,22 @@ package com.danyulnorman.silenceintheforest.entity;
 
 import com.danyulnorman.silenceintheforest.SifConfig;
 import net.minecraft.core.BlockPos;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtUtils;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.goal.*;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 import java.util.EnumSet;
 import java.util.List;
@@ -27,8 +26,8 @@ import java.util.UUID;
 
 public class VashtaShadowEntity extends Zombie {
 
-    private static final EntityDataAccessor<Optional<UUID>> DATA_PLAYER_UUID =
-            SynchedEntityData.defineId(VashtaShadowEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+    private static final EntityDataAccessor<String> DATA_PLAYER_UUID =
+            SynchedEntityData.defineId(VashtaShadowEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> DATA_PLAYER_NAME =
             SynchedEntityData.defineId(VashtaShadowEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Optional<BlockPos>> DATA_ANCHOR =
@@ -55,19 +54,22 @@ public class VashtaShadowEntity extends Zombie {
     // --- Synced data ---
 
     @Override
-    protected void defineSynchedData() {
-        super.defineSynchedData();
-        this.entityData.define(DATA_PLAYER_UUID, Optional.empty());
-        this.entityData.define(DATA_PLAYER_NAME, "");
-        this.entityData.define(DATA_ANCHOR, Optional.empty());
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(DATA_PLAYER_UUID, "");
+        builder.define(DATA_PLAYER_NAME, "");
+        builder.define(DATA_ANCHOR, Optional.empty());
     }
 
     public void setPlayerUUID(UUID uuid) {
-        this.entityData.set(DATA_PLAYER_UUID, Optional.of(uuid));
+        this.entityData.set(DATA_PLAYER_UUID, uuid.toString());
     }
 
     public Optional<UUID> getPlayerUUID() {
-        return this.entityData.get(DATA_PLAYER_UUID);
+        String raw = this.entityData.get(DATA_PLAYER_UUID);
+        if (raw.isEmpty()) return Optional.empty();
+        try { return Optional.of(UUID.fromString(raw)); }
+        catch (IllegalArgumentException e) { return Optional.empty(); }
     }
 
     public void setPlayerName(String name) {
@@ -80,7 +82,6 @@ public class VashtaShadowEntity extends Zombie {
 
     public void setAnchor(BlockPos pos) {
         this.entityData.set(DATA_ANCHOR, Optional.of(pos));
-        this.restrictTo(pos, SifConfig.SHADOW_PATROL_RADIUS);
     }
 
     public BlockPos getAnchorPos() {
@@ -109,51 +110,51 @@ public class VashtaShadowEntity extends Zombie {
     // Drop the dead player's full inventory on kill (no looting multiplier — these are
     // the player's own items, not loot table drops).
     @Override
-    protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recentlyHit) {
-        super.dropCustomDeathLoot(source, looting, recentlyHit);
+    protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean recentlyHit) {
+        super.dropCustomDeathLoot(level, source, recentlyHit);
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
-            if (!stack.isEmpty()) spawnAtLocation(stack);
+            if (!stack.isEmpty()) spawnAtLocation(level, stack);
         }
     }
 
     // --- Persistence ---
 
     @Override
-    public void addAdditionalSaveData(CompoundTag tag) {
-        super.addAdditionalSaveData(tag);
-        getPlayerUUID().ifPresent(uuid -> tag.putUUID("PlayerUUID", uuid));
-        tag.putString("PlayerName", getPlayerName());
-        tag.put("Anchor", NbtUtils.writeBlockPos(getAnchorPos()));
-        ListTag items = new ListTag();
+    public void addAdditionalSaveData(ValueOutput output) {
+        super.addAdditionalSaveData(output);
+        getPlayerUUID().ifPresent(uuid -> output.putString("PlayerUUID", uuid.toString()));
+        output.putString("PlayerName", getPlayerName());
+        BlockPos anchor = getAnchorPos();
+        output.putInt("AnchorX", anchor.getX());
+        output.putInt("AnchorY", anchor.getY());
+        output.putInt("AnchorZ", anchor.getZ());
+        ValueOutput.ValueOutputList items = output.childrenList("Inventory");
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
             if (!stack.isEmpty()) {
-                CompoundTag entry = new CompoundTag();
-                entry.putByte("Slot", (byte) i);
-                stack.save(entry);
-                items.add(entry);
+                ValueOutput entry = items.addChild();
+                entry.putInt("Slot", i);
+                entry.store("Item", ItemStack.CODEC, stack);
             }
         }
-        tag.put("Inventory", items);
     }
 
     @Override
-    public void readAdditionalSaveData(CompoundTag tag) {
-        super.readAdditionalSaveData(tag);
-        if (tag.hasUUID("PlayerUUID")) setPlayerUUID(tag.getUUID("PlayerUUID"));
-        if (tag.contains("PlayerName")) setPlayerName(tag.getString("PlayerName"));
-        if (tag.contains("Anchor")) setAnchor(NbtUtils.readBlockPos(tag.getCompound("Anchor")));
-        if (tag.contains("Inventory", Tag.TAG_LIST)) {
-            ListTag items = tag.getList("Inventory", Tag.TAG_COMPOUND);
-            for (int i = 0; i < items.size(); i++) {
-                CompoundTag entry = items.getCompound(i);
-                int slot = entry.getByte("Slot") & 0xFF;
-                if (slot < inventory.getContainerSize()) {
-                    inventory.setItem(slot, ItemStack.of(entry));
-                }
-            }
-        }
+    public void readAdditionalSaveData(ValueInput input) {
+        super.readAdditionalSaveData(input);
+        input.getString("PlayerUUID").ifPresent(s -> setPlayerUUID(UUID.fromString(s)));
+        setPlayerName(input.getStringOr("PlayerName", ""));
+        int x = input.getIntOr("AnchorX", 0);
+        int y = input.getIntOr("AnchorY", 0);
+        int z = input.getIntOr("AnchorZ", 0);
+        setAnchor(new BlockPos(x, y, z));
+        input.childrenListOrEmpty("Inventory").forEach(entry -> {
+            int slot = entry.getIntOr("Slot", 0);
+            entry.read("Item", ItemStack.CODEC).ifPresent(stack -> {
+                if (slot < inventory.getContainerSize()) inventory.setItem(slot, stack);
+            });
+        });
     }
 
     // --- Inner goal: return to grave when pulled too far ---

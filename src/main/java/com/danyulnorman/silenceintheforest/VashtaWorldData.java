@@ -1,99 +1,76 @@
 package com.danyulnorman.silenceintheforest;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.LongTag;
-import net.minecraft.nbt.NbtUtils;
-import net.minecraft.nbt.Tag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 public class VashtaWorldData extends SavedData {
-    private static final String DATA_KEY = "silence_in_the_forest_trees";
 
-    // Chunks already scanned for oak trees — prevents re-rolling activation on every load
     private final Set<ChunkPos> scannedChunks = new HashSet<>();
-    // Tree root block positions (base log of each Vashta-active tree)
     private final Set<BlockPos> activeTrees = new HashSet<>();
-    // Infected placed blocks: position → game tick at which block hatches
     private final Map<BlockPos, Long> infectedBlocks = new HashMap<>();
-    // Hatched block positions — visually consumed, now exert proximity pressure
     private final Set<BlockPos> hatchedBlocks = new HashSet<>();
 
     public VashtaWorldData() {}
 
+    private record InfectedEntry(BlockPos pos, long hatchAt) {
+        static final Codec<InfectedEntry> CODEC = RecordCodecBuilder.create(instance ->
+            instance.group(
+                BlockPos.CODEC.fieldOf("p").forGetter(InfectedEntry::pos),
+                Codec.LONG.fieldOf("t").forGetter(InfectedEntry::hatchAt)
+            ).apply(instance, InfectedEntry::new)
+        );
+    }
+
+    public static final Codec<VashtaWorldData> CODEC = RecordCodecBuilder.create(instance ->
+        instance.group(
+            ChunkPos.CODEC.listOf()
+                .optionalFieldOf("scanned_chunks", List.of())
+                .forGetter(d -> List.copyOf(d.scannedChunks)),
+            BlockPos.CODEC.listOf()
+                .optionalFieldOf("active_trees", List.of())
+                .forGetter(d -> List.copyOf(d.activeTrees)),
+            InfectedEntry.CODEC.listOf()
+                .optionalFieldOf("infected_blocks", List.of())
+                .forGetter(d -> d.infectedBlocks.entrySet().stream()
+                    .map(e -> new InfectedEntry(e.getKey(), e.getValue()))
+                    .collect(Collectors.toList())),
+            BlockPos.CODEC.listOf()
+                .optionalFieldOf("hatched_blocks", List.of())
+                .forGetter(d -> List.copyOf(d.hatchedBlocks))
+        ).apply(instance, (scanned, trees, infected, hatched) -> {
+            VashtaWorldData data = new VashtaWorldData();
+            data.scannedChunks.addAll(scanned);
+            data.activeTrees.addAll(trees);
+            infected.forEach(e -> data.infectedBlocks.put(e.pos(), e.hatchAt()));
+            data.hatchedBlocks.addAll(hatched);
+            return data;
+        })
+    );
+
+    public static final SavedDataType<VashtaWorldData> TYPE = new SavedDataType<>(
+        Identifier.fromNamespaceAndPath(SilenceInTheForest.MOD_ID, "trees"),
+        VashtaWorldData::new,
+        CODEC,
+        DataFixTypes.LEVEL
+    );
+
     public static VashtaWorldData get(MinecraftServer server) {
-        return server.overworld().getDataStorage()
-                .computeIfAbsent(VashtaWorldData::load, VashtaWorldData::new, DATA_KEY);
-    }
-
-    public static VashtaWorldData load(CompoundTag tag) {
-        VashtaWorldData data = new VashtaWorldData();
-
-        ListTag chunks = tag.getList("ScannedChunks", Tag.TAG_LONG);
-        for (Tag t : chunks) {
-            data.scannedChunks.add(new ChunkPos(((LongTag) t).getAsLong()));
-        }
-
-        ListTag trees = tag.getList("ActiveTrees", Tag.TAG_COMPOUND);
-        for (Tag t : trees) {
-            data.activeTrees.add(NbtUtils.readBlockPos((CompoundTag) t));
-        }
-
-        ListTag infected = tag.getList("InfectedBlocks", Tag.TAG_COMPOUND);
-        for (Tag t : infected) {
-            CompoundTag entry = (CompoundTag) t;
-            BlockPos pos = NbtUtils.readBlockPos(entry.getCompound("Pos"));
-            long hatchAt = entry.getLong("HatchAt");
-            data.infectedBlocks.put(pos, hatchAt);
-        }
-
-        ListTag hatched = tag.getList("HatchedBlocks", Tag.TAG_COMPOUND);
-        for (Tag t : hatched) {
-            data.hatchedBlocks.add(NbtUtils.readBlockPos((CompoundTag) t));
-        }
-
-        return data;
-    }
-
-    @Override
-    public CompoundTag save(CompoundTag tag) {
-        ListTag chunks = new ListTag();
-        for (ChunkPos cp : scannedChunks) {
-            chunks.add(LongTag.valueOf(cp.toLong()));
-        }
-        tag.put("ScannedChunks", chunks);
-
-        ListTag trees = new ListTag();
-        for (BlockPos pos : activeTrees) {
-            trees.add(NbtUtils.writeBlockPos(pos));
-        }
-        tag.put("ActiveTrees", trees);
-
-        ListTag infected = new ListTag();
-        for (Map.Entry<BlockPos, Long> entry : infectedBlocks.entrySet()) {
-            CompoundTag e = new CompoundTag();
-            e.put("Pos", NbtUtils.writeBlockPos(entry.getKey()));
-            e.putLong("HatchAt", entry.getValue());
-            infected.add(e);
-        }
-        tag.put("InfectedBlocks", infected);
-
-        ListTag hatched = new ListTag();
-        for (BlockPos pos : hatchedBlocks) {
-            hatched.add(NbtUtils.writeBlockPos(pos));
-        }
-        tag.put("HatchedBlocks", hatched);
-
-        return tag;
+        return server.overworld().getDataStorage().computeIfAbsent(TYPE);
     }
 
     public boolean isChunkScanned(ChunkPos pos) { return scannedChunks.contains(pos); }

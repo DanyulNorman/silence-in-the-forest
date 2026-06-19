@@ -1,9 +1,13 @@
 package com.danyulnorman.silenceintheforest.entity;
 
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
@@ -24,14 +28,8 @@ public class ShadowCompanionEntity extends Entity {
         super(type, level);
         this.noPhysics = true;
         this.setNoGravity(true);
-        this.noCulling = true;
     }
 
-    /**
-     * Called every render frame from SilenceInTheForestClient.AFTER_ENTITIES.
-     * Saves current pos/rot as "old" (for partial-tick interpolation on the next frame),
-     * then moves to the new position and yaw.
-     */
     public void pushPosition(Vec3 pos, float yaw) {
         this.setOldPosAndRot();
         this.setPos(pos.x, pos.y, pos.z);
@@ -45,13 +43,23 @@ public class ShadowCompanionEntity extends Entity {
     }
 
     @Override
-    protected void defineSynchedData() {}
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {}
 
     @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {}
+    protected void readAdditionalSaveData(ValueInput input) {}
 
     @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {}
+    protected void addAdditionalSaveData(ValueOutput output) {}
+
+    @Override
+    public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+        return false;
+    }
+
+    @Override
+    public boolean shouldRender(double camX, double camY, double camZ) {
+        return true;
+    }
 
     @Override
     public boolean isInvisible() {

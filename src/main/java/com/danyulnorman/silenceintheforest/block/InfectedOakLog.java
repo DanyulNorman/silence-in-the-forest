@@ -18,25 +18,20 @@ public class InfectedOakLog extends RotatedPillarBlock {
     @SuppressWarnings("deprecation")
     public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean isMoving) {
         super.onPlace(state, level, pos, oldState, isMoving);
-        if (!level.isClientSide && level instanceof ServerLevel serverLevel
-                && serverLevel.random.nextFloat() < SifConfig.HATCH_CHANCE) {
+        if (!level.isClientSide() && level instanceof ServerLevel serverLevel
+                && serverLevel.getRandom().nextFloat() < SifConfig.HATCH_CHANCE) {
             VashtaWorldData data = VashtaWorldData.get(serverLevel.getServer());
             long range = SifConfig.HATCH_MAX_TICKS - SifConfig.HATCH_MIN_TICKS;
             long hatchAt = serverLevel.getGameTime()
                     + SifConfig.HATCH_MIN_TICKS
-                    + (long)(serverLevel.random.nextFloat() * range);
+                    + (long)(serverLevel.getRandom().nextFloat() * range);
             data.addInfectedBlock(pos, hatchAt);
         }
     }
 
     @Override
-    @SuppressWarnings("deprecation")
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        // Only clean up if actually replaced by a different block type, not just rotated
-        if (!level.isClientSide && !state.is(newState.getBlock())
-                && level instanceof ServerLevel serverLevel) {
-            VashtaWorldData.get(serverLevel.getServer()).removeInfectedBlock(pos);
-        }
-        super.onRemove(state, level, pos, newState, isMoving);
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        VashtaWorldData.get(level.getServer()).removeInfectedBlock(pos);
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
     }
 }

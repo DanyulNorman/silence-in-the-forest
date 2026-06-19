@@ -5,17 +5,19 @@ import com.danyulnorman.silenceintheforest.entity.VashtaShadowEntity;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 
 public class SifEntities {
 
     public static final EntityType<VashtaShadowEntity> VASHTA_SHADOW = EntityType.Builder
             .<VashtaShadowEntity>of(VashtaShadowEntity::new, MobCategory.MONSTER)
             .sized(0.6f, 1.95f)
-            .build("vashta_shadow");
+            .build(ResourceKey.create(Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(SilenceInTheForest.MOD_ID, "vashta_shadow")));
 
     // Client-only, never spawned by the server — used purely so vanilla/shaderpack
     // entity-shadow rendering can draw the "second shadow" trailing a marked player.
@@ -23,16 +25,16 @@ public class SifEntities {
             .<ShadowCompanionEntity>of(ShadowCompanionEntity::new, MobCategory.MISC)
             .sized(0.6f, 1.8f)
             .noSave()
-            .build("shadow_companion");
+            .build(ResourceKey.create(Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(SilenceInTheForest.MOD_ID, "shadow_companion")));
 
     public static void register() {
         Registry.register(BuiltInRegistries.ENTITY_TYPE,
-                new ResourceLocation(SilenceInTheForest.MOD_ID, "vashta_shadow"),
+                Identifier.fromNamespaceAndPath(SilenceInTheForest.MOD_ID, "vashta_shadow"),
                 VASHTA_SHADOW);
         FabricDefaultAttributeRegistry.register(VASHTA_SHADOW, Zombie.createAttributes());
 
         Registry.register(BuiltInRegistries.ENTITY_TYPE,
-                new ResourceLocation(SilenceInTheForest.MOD_ID, "shadow_companion"),
+                Identifier.fromNamespaceAndPath(SilenceInTheForest.MOD_ID, "shadow_companion"),
                 SHADOW_COMPANION);
     }
 }

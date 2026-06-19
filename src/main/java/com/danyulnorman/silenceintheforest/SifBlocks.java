@@ -3,7 +3,7 @@ package com.danyulnorman.silenceintheforest;
 import com.danyulnorman.silenceintheforest.block.*;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.*;
@@ -17,23 +17,23 @@ public class SifBlocks {
     // --- Infected variants (carry hatch timer on placement) ---
 
     public static final RotatedPillarBlock INFECTED_OAK_LOG = new InfectedOakLog(
-            BlockBehaviour.Properties.copy(Blocks.OAK_LOG));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_LOG));
 
     public static final Block INFECTED_OAK_PLANKS = new InfectedOakPlanks(
-            BlockBehaviour.Properties.copy(Blocks.OAK_PLANKS));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_PLANKS));
 
     public static final StairBlock INFECTED_OAK_STAIRS = new InfectedOakStairs(
             Blocks.OAK_PLANKS.defaultBlockState(),
-            BlockBehaviour.Properties.copy(Blocks.OAK_STAIRS));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_STAIRS));
 
     public static final SlabBlock INFECTED_OAK_SLAB = new InfectedOakSlab(
-            BlockBehaviour.Properties.copy(Blocks.OAK_SLAB));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_SLAB));
 
     public static final FenceBlock INFECTED_OAK_FENCE = new InfectedOakFence(
-            BlockBehaviour.Properties.copy(Blocks.OAK_FENCE));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_FENCE));
 
     public static final FenceGateBlock INFECTED_OAK_FENCE_GATE = new InfectedOakFenceGate(
-            BlockBehaviour.Properties.copy(Blocks.OAK_FENCE_GATE));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_FENCE_GATE));
 
     // --- Grave marker: placed at death position as a landmark ---
 
@@ -43,23 +43,23 @@ public class SifBlocks {
     // --- Hatched variants (cosmetic only, drop nothing) ---
 
     public static final RotatedPillarBlock INFECTED_OAK_LOG_HATCHED = new InfectedOakLogHatched(
-            BlockBehaviour.Properties.copy(Blocks.OAK_LOG).strength(0.2f));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_LOG).strength(0.2f));
 
     public static final Block INFECTED_OAK_PLANKS_HATCHED = new InfectedOakPlanksHatched(
-            BlockBehaviour.Properties.copy(Blocks.OAK_PLANKS).strength(0.2f));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_PLANKS).strength(0.2f));
 
     public static final StairBlock INFECTED_OAK_STAIRS_HATCHED = new InfectedOakStairsHatched(
             Blocks.OAK_PLANKS.defaultBlockState(),
-            BlockBehaviour.Properties.copy(Blocks.OAK_STAIRS).strength(0.2f));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_STAIRS).strength(0.2f));
 
     public static final SlabBlock INFECTED_OAK_SLAB_HATCHED = new InfectedOakSlabHatched(
-            BlockBehaviour.Properties.copy(Blocks.OAK_SLAB).strength(0.2f));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_SLAB).strength(0.2f));
 
     public static final FenceBlock INFECTED_OAK_FENCE_HATCHED = new InfectedOakFenceHatched(
-            BlockBehaviour.Properties.copy(Blocks.OAK_FENCE).strength(0.2f));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_FENCE).strength(0.2f));
 
     public static final FenceGateBlock INFECTED_OAK_FENCE_GATE_HATCHED = new InfectedOakFenceGateHatched(
-            BlockBehaviour.Properties.copy(Blocks.OAK_FENCE_GATE).strength(0.2f));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_FENCE_GATE).strength(0.2f));
 
     // --- Registration ---
 
@@ -80,7 +80,7 @@ public class SifBlocks {
     }
 
     private static void reg(String name, Block block) {
-        ResourceLocation id = new ResourceLocation(SilenceInTheForest.MOD_ID, name);
+        Identifier id = Identifier.fromNamespaceAndPath(SilenceInTheForest.MOD_ID, name);
         Registry.register(BuiltInRegistries.BLOCK, id, block);
         Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, new Item.Properties()));
     }

@@ -40,7 +40,7 @@ public class VashtaTreeManager {
     private static void scanChunkForTrees(ServerLevel level, LevelChunk chunk, VashtaWorldData data) {
         int minX = chunk.getPos().getMinBlockX();
         int minZ = chunk.getPos().getMinBlockZ();
-        int minY = level.getMinBuildHeight();
+        int minY = level.getMinY();
         List<BlockPos> candidates = new ArrayList<>();
 
         for (int lx = 0; lx < 16; lx++) {
@@ -73,7 +73,7 @@ public class VashtaTreeManager {
 
         int activated = 0;
         for (BlockPos base : candidates) {
-            if (level.random.nextFloat() < SifConfig.TREE_ACTIVATION_RATE) {
+            if (level.getRandom().nextFloat() < SifConfig.TREE_ACTIVATION_RATE) {
                 data.addActiveTree(base);
                 activated++;
             }
@@ -93,7 +93,7 @@ public class VashtaTreeManager {
         if (data.getActiveTrees().isEmpty()) return;
 
         // Night: day-time ticks 12000–23999 (midnight ≈ 18000)
-        boolean isNight = overworld.getDayTime() % 24000 >= 12000;
+        boolean isNight = overworld.getOverworldClockTime() % 24000 >= 12000;
 
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (player.level() != overworld) continue;
@@ -132,7 +132,7 @@ public class VashtaTreeManager {
                 if (!proximityThresholds.containsKey(uuid)) {
                     int range = SifConfig.PROXIMITY_SECONDS_MAX - SifConfig.PROXIMITY_SECONDS_MIN;
                     int threshold = SifConfig.PROXIMITY_SECONDS_MIN
-                            + overworld.random.nextInt(range + 1);
+                            + overworld.getRandom().nextInt(range + 1);
                     proximityThresholds.put(uuid, threshold);
                 }
                 // Night counts double — feels more dangerous in the dark
@@ -159,7 +159,7 @@ public class VashtaTreeManager {
 
     // Small chance to spread to a nearby unactivated oak tree when a player gets marked
     private static void trySpread(ServerLevel level, VashtaWorldData data, BlockPos nearPos) {
-        if (level.random.nextFloat() >= SifConfig.SPREAD_CHANCE) return;
+        if (level.getRandom().nextFloat() >= SifConfig.SPREAD_CHANCE) return;
         int r = (int) SifConfig.SPREAD_RADIUS;
         for (int dx = -r; dx <= r; dx += 4) {
             for (int dz = -r; dz <= r; dz += 4) {

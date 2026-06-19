@@ -14,11 +14,8 @@ public class InfectedOakFenceHatched extends FenceBlock {
     }
 
     @Override
-    @SuppressWarnings("deprecation")
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        if (!level.isClientSide && !state.is(newState.getBlock()) && level instanceof ServerLevel serverLevel) {
-            VashtaWorldData.get(serverLevel.getServer()).removeHatchedBlock(pos);
-        }
-        super.onRemove(state, level, pos, newState, isMoving);
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        VashtaWorldData.get(level.getServer()).removeHatchedBlock(pos);
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
     }
 }

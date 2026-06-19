@@ -17,22 +17,19 @@ public class InfectedOakStairs extends StairBlock {
     @Override
     public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean isMoving) {
         super.onPlace(state, level, pos, oldState, isMoving);
-        if (!level.isClientSide && level instanceof ServerLevel serverLevel
-                && serverLevel.random.nextFloat() < SifConfig.HATCH_CHANCE) {
+        if (!level.isClientSide() && level instanceof ServerLevel serverLevel
+                && serverLevel.getRandom().nextFloat() < SifConfig.HATCH_CHANCE) {
             long range = SifConfig.HATCH_MAX_TICKS - SifConfig.HATCH_MIN_TICKS;
             long hatchAt = serverLevel.getGameTime()
                     + SifConfig.HATCH_MIN_TICKS
-                    + (long)(serverLevel.random.nextFloat() * range);
+                    + (long)(serverLevel.getRandom().nextFloat() * range);
             VashtaWorldData.get(serverLevel.getServer()).addInfectedBlock(pos, hatchAt);
         }
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        if (!level.isClientSide && !state.is(newState.getBlock())
-                && level instanceof ServerLevel serverLevel) {
-            VashtaWorldData.get(serverLevel.getServer()).removeInfectedBlock(pos);
-        }
-        super.onRemove(state, level, pos, newState, isMoving);
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        VashtaWorldData.get(level.getServer()).removeInfectedBlock(pos);
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
     }
 }

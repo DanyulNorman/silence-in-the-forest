@@ -6,16 +6,16 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
-import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtUtils;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.component.LodestoneTracker;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,7 +24,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import java.util.concurrent.ConcurrentHashMap;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -60,6 +60,8 @@ public class SilenceInTheForest implements ModInitializer {
         SifConfig.load();
         SifBlocks.register();
         SifEntities.register();
+        PayloadTypeRegistry.clientboundPlay().register(SifPackets.MarkSyncPayload.TYPE, SifPackets.MarkSyncPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(SifPackets.TreeDebugSyncPayload.TYPE, SifPackets.TreeDebugSyncPayload.CODEC);
         registerCommands();
         registerChunkLoadEvent();
         registerBlockBreakEvent();
@@ -77,7 +79,7 @@ public class SilenceInTheForest implements ModInitializer {
                     // (/gamemode, /give) — only usable by ops, or the host player when
                     // "Allow Cheats" is on in singleplayer. Keeps debug-only commands
                     // like unmark/immune/hatchnow out of reach during normal play.
-                    .requires(source -> source.hasPermission(2))
+                    .requires(source -> source.permissions().hasPermission(new net.minecraft.server.permissions.Permission.HasCommandLevel(net.minecraft.server.permissions.PermissionLevel.GAMEMASTERS)))
                     .then(Commands.literal("debug")
                         .then(Commands.literal("mark")
                             .executes(ctx -> {
@@ -108,8 +110,8 @@ public class SilenceInTheForest implements ModInitializer {
                         .then(Commands.literal("activatetree")
                             .executes(ctx -> {
                                 ServerPlayer player = ctx.getSource().getPlayerOrException();
-                                ServerLevel level = player.serverLevel();
-                                VashtaWorldData data = VashtaWorldData.get(player.getServer());
+                                ServerLevel level = player.level();
+                                VashtaWorldData data = VashtaWorldData.get(level.getServer());
                                 BlockPos pp = player.blockPosition();
                                 // Find nearest unactivated oak log base within 15 blocks
                                 for (int dx = -10; dx <= 10; dx++) {
@@ -120,7 +122,7 @@ public class SilenceInTheForest implements ModInitializer {
                                             if (level.getBlockState(check.below()).is(Blocks.OAK_LOG)) continue;
                                             if (!data.isActiveTree(check)) {
                                                 data.addActiveTree(check);
-                                                if (SifConfig.DEBUG_TREES) syncDebugToAll(player.getServer());
+                                                if (SifConfig.DEBUG_TREES) syncDebugToAll(level.getServer());
                                                 ctx.getSource().sendSuccess(
                                                     () -> Component.literal("[SiF] Tree activated at " + check), false);
                                                 return 1;
@@ -239,7 +241,7 @@ public class SilenceInTheForest implements ModInitializer {
     }
 
     private void registerChunkLoadEvent() {
-        ServerChunkEvents.CHUNK_LOAD.register((level, chunk) ->
+        ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) ->
             VashtaTreeManager.onChunkLoad(level, chunk)
         );
     }
@@ -254,9 +256,9 @@ public class SilenceInTheForest implements ModInitializer {
                 for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
                     ItemStack stack = player.getInventory().getItem(i);
                     if (!stack.is(Items.COMPASS)) continue;
-                    CompoundTag nbt = stack.getTag();
-                    if (nbt == null || !nbt.contains("LodestonePos")) continue;
-                    if (NbtUtils.readBlockPos(nbt.getCompound("LodestonePos")).equals(pos)) {
+                    LodestoneTracker tracker = stack.get(DataComponents.LODESTONE_TRACKER);
+                    if (tracker == null || tracker.target().isEmpty()) continue;
+                    if (tracker.target().get().pos().equals(pos)) {
                         player.getInventory().setItem(i, ItemStack.EMPTY);
                         break;
                     }
@@ -325,12 +327,12 @@ public class SilenceInTheForest implements ModInitializer {
             BlockPos gravePos = pendingCompass.remove(newPlayer.getUUID());
             if (gravePos == null) return;
             ItemStack compass = new ItemStack(Items.COMPASS);
-            CompoundTag nbt = compass.getOrCreateTag();
-            nbt.put("LodestonePos", NbtUtils.writeBlockPos(gravePos));
-            nbt.putString("LodestoneDimension", "minecraft:overworld");
-            nbt.putBoolean("LodestoneTracked", false);
-            compass.setHoverName(Component.literal("Soul Compass")
-                    .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.ITALIC));
+            compass.set(DataComponents.LODESTONE_TRACKER,
+                new LodestoneTracker(
+                    java.util.Optional.of(GlobalPos.of(net.minecraft.world.level.Level.OVERWORLD, gravePos)),
+                    false));
+            compass.set(DataComponents.CUSTOM_NAME,
+                Component.literal("Soul Compass").withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.ITALIC));
             if (!newPlayer.getInventory().add(compass)) {
                 Block.popResource(newPlayer.level(), newPlayer.blockPosition(), compass);
             }
@@ -382,18 +384,13 @@ public class SilenceInTheForest implements ModInitializer {
 
                 float rate = sprinting ? RATE_SPRINT : (moving ? RATE_WALK : RATE_IDLE);
                 if (PresenceTracker.tickCountdown(uuid, TICK_DELTA * rate)) {
-                    ServerLevel level = p.serverLevel();
+                    ServerLevel level = (ServerLevel) p.level();
                     BlockPos deathPos = p.blockPosition();
 
                     // Collect all player items before kill so they don't scatter
                     java.util.List<ItemStack> chestItems = new java.util.ArrayList<>();
-                    for (ItemStack stack : p.getInventory().items) {
-                        if (!stack.isEmpty()) chestItems.add(stack.copy());
-                    }
-                    for (ItemStack stack : p.getInventory().armor) {
-                        if (!stack.isEmpty()) chestItems.add(stack.copy());
-                    }
-                    for (ItemStack stack : p.getInventory().offhand) {
+                    for (int si = 0; si < p.getInventory().getContainerSize(); si++) {
+                        ItemStack stack = p.getInventory().getItem(si);
                         if (!stack.isEmpty()) chestItems.add(stack.copy());
                     }
                     p.getInventory().clearContent();
@@ -412,9 +409,11 @@ public class SilenceInTheForest implements ModInitializer {
 
                     // Spawn a hostile VashtaShadow carrying the player's inventory.
                     // Items drop when the shadow is killed — player must hunt their own remains.
-                    VashtaShadowEntity shadow = SifEntities.VASHTA_SHADOW.create(level);
+                    VashtaShadowEntity shadow = SifEntities.VASHTA_SHADOW.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                     if (shadow != null) {
-                        shadow.moveTo(deathPos.getX() + 0.5, deathPos.getY(), deathPos.getZ() + 0.5, p.getYRot(), 0f);
+                        shadow.setPos(deathPos.getX() + 0.5, deathPos.getY(), deathPos.getZ() + 0.5);
+                        shadow.setYRot(p.getYRot());
+                        shadow.setXRot(0f);
                         shadow.setPlayerUUID(uuid);
                         shadow.setPlayerName(p.getName().getString());
                         shadow.setInventoryContents(chestItems);
@@ -436,7 +435,7 @@ public class SilenceInTheForest implements ModInitializer {
                     }
 
                     p.getAbilities().invulnerable = false;
-                    p.kill();
+                    p.kill(level);
                     PresenceTracker.unmark(uuid);
                     changed = true;
                 }
@@ -477,13 +476,13 @@ public class SilenceInTheForest implements ModInitializer {
     }
 
     private static void awardInfectedRecipes(ServerPlayer player) {
-        player.awardRecipesByKey(new ResourceLocation[]{
-            new ResourceLocation(MOD_ID, "infected_oak_planks"),
-            new ResourceLocation(MOD_ID, "infected_oak_stairs"),
-            new ResourceLocation(MOD_ID, "infected_oak_slab"),
-            new ResourceLocation(MOD_ID, "infected_oak_fence"),
-            new ResourceLocation(MOD_ID, "infected_oak_fence_gate")
-        });
+        player.awardRecipesByKey(java.util.List.of(
+            net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, Identifier.fromNamespaceAndPath(MOD_ID, "infected_oak_planks")),
+            net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, Identifier.fromNamespaceAndPath(MOD_ID, "infected_oak_stairs")),
+            net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, Identifier.fromNamespaceAndPath(MOD_ID, "infected_oak_slab")),
+            net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, Identifier.fromNamespaceAndPath(MOD_ID, "infected_oak_fence")),
+            net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, Identifier.fromNamespaceAndPath(MOD_ID, "infected_oak_fence_gate"))
+        ));
     }
 
     private static boolean isInfectedItem(ItemStack stack) {
@@ -509,60 +508,47 @@ public class SilenceInTheForest implements ModInitializer {
     // --- Sync helpers ---
 
     public static void syncToAll(MinecraftServer server) {
-        FriendlyByteBuf buf = buildSyncPacket();
+        SifPackets.MarkSyncPayload payload = buildSyncPayload();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            ServerPlayNetworking.send(player, SifPackets.MARK_SYNC, buf);
+            ServerPlayNetworking.send(player, payload);
         }
     }
 
     private static void syncTo(ServerPlayer player) {
-        ServerPlayNetworking.send(player, SifPackets.MARK_SYNC, buildSyncPacket());
+        ServerPlayNetworking.send(player, buildSyncPayload());
     }
 
-    private static FriendlyByteBuf buildSyncPacket() {
-        FriendlyByteBuf buf = PacketByteBufs.create();
-        Set<UUID> marked = PresenceTracker.getAll();
-        buf.writeInt(marked.size());
-        for (UUID uuid : marked) {
-            buf.writeUUID(uuid);
-            buf.writeFloat(PresenceTracker.getRemaining(uuid));
+    private static SifPackets.MarkSyncPayload buildSyncPayload() {
+        Map<UUID, Float> data = new java.util.LinkedHashMap<>();
+        for (UUID uuid : PresenceTracker.getAll()) {
+            data.put(uuid, PresenceTracker.getRemaining(uuid));
         }
-        return buf;
+        return new SifPackets.MarkSyncPayload(data);
     }
 
     public static void syncDebugClearAll(MinecraftServer server) {
-        FriendlyByteBuf buf = PacketByteBufs.create();
-        buf.writeInt(0); // no trees
-        buf.writeInt(0); // no infected blocks
+        SifPackets.TreeDebugSyncPayload payload =
+            new SifPackets.TreeDebugSyncPayload(java.util.List.of(), java.util.List.of());
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            ServerPlayNetworking.send(player, SifPackets.TREE_DEBUG_SYNC, buf);
+            ServerPlayNetworking.send(player, payload);
         }
     }
 
     public static void syncDebugToAll(MinecraftServer server) {
-        FriendlyByteBuf buf = buildDebugPacket(server);
+        SifPackets.TreeDebugSyncPayload payload = buildDebugPayload(server);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            ServerPlayNetworking.send(player, SifPackets.TREE_DEBUG_SYNC, buf);
+            ServerPlayNetworking.send(player, payload);
         }
     }
 
     private static void syncDebugTo(ServerPlayer player) {
-        ServerPlayNetworking.send(player, SifPackets.TREE_DEBUG_SYNC,
-                buildDebugPacket(player.getServer()));
+        ServerPlayNetworking.send(player, buildDebugPayload(player.level().getServer()));
     }
 
-    private static FriendlyByteBuf buildDebugPacket(MinecraftServer server) {
-        FriendlyByteBuf buf = PacketByteBufs.create();
+    private static SifPackets.TreeDebugSyncPayload buildDebugPayload(MinecraftServer server) {
         VashtaWorldData data = VashtaWorldData.get(server);
-
-        Set<BlockPos> trees = data.getActiveTrees();
-        buf.writeInt(trees.size());
-        for (BlockPos pos : trees) buf.writeBlockPos(pos);
-
-        Map<BlockPos, Long> infected = data.getInfectedBlocks();
-        buf.writeInt(infected.size());
-        for (BlockPos pos : infected.keySet()) buf.writeBlockPos(pos);
-
-        return buf;
+        java.util.List<BlockPos> trees = new java.util.ArrayList<>(data.getActiveTrees());
+        java.util.List<BlockPos> infected = new java.util.ArrayList<>(data.getInfectedBlocks().keySet());
+        return new SifPackets.TreeDebugSyncPayload(trees, infected);
     }
 }
